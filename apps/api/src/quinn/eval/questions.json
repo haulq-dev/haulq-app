@@ -1,0 +1,882 @@
+{
+  "about": "Quinn's 50 eval questions (QUINN_BUILD_PLAN.md Phase 0 item 2). Answers come from the Sample Trucking Co. seed. Do not edit 'expected' by hand: run recompute-answers.ts --write after reseeding.",
+  "org": "sample-trucking-co",
+  "routingRule": "haiku = a pure lookup a preset chip could ask; sonnet = normal chat that compares or explains; opus = month-end review or a judgment over the whole business",
+  "computedAt": "2026-12-10T23:08:42.724Z",
+  "questions": [
+    {
+      "id": "m01",
+      "category": "money",
+      "route": "haiku",
+      "question": "How much money do brokers owe me right now?",
+      "expected": {
+        "answer": "$7,050 across 13 sent invoices that aren't paid yet.",
+        "value": {
+          "totalCents": 705000,
+          "invoices": 13
+        }
+      }
+    },
+    {
+      "id": "m02",
+      "category": "money",
+      "route": "haiku",
+      "question": "How many invoices are past due, and how much is that?",
+      "expected": {
+        "answer": "4 invoices are past due, $2,250 total (invoice totals, before any partial payment).",
+        "value": {
+          "count": 4,
+          "totalCents": 225000,
+          "invoiceRefs": [
+            6,
+            26,
+            33,
+            39
+          ]
+        }
+      }
+    },
+    {
+      "id": "m03",
+      "category": "money",
+      "route": "sonnet",
+      "question": "Which invoice is the most overdue?",
+      "expected": {
+        "answer": "Invoice 6 for load 1006 (Copper State Freight), $350, 51 days past due.",
+        "value": {
+          "invoiceRef": 6,
+          "loadRef": 1006,
+          "broker": "Copper State Freight",
+          "daysOverdue": 51,
+          "totalCents": 35000
+        }
+      }
+    },
+    {
+      "id": "m04",
+      "category": "money",
+      "route": "haiku",
+      "question": "Show me my receivables aging.",
+      "expected": {
+        "answer": "not yet due: 9 ($5,025); 1-30 days late: 3 ($1,900); 31-60 days late: 1 ($350); 61-90 days late: 0 ($0); over 90 days late: 0 ($0).",
+        "value": [
+          {
+            "bucket": "current",
+            "count": 9,
+            "totalCents": 502500
+          },
+          {
+            "bucket": "past_1_30",
+            "count": 3,
+            "totalCents": 190000
+          },
+          {
+            "bucket": "past_31_60",
+            "count": 1,
+            "totalCents": 35000
+          },
+          {
+            "bucket": "past_61_90",
+            "count": 0,
+            "totalCents": 0
+          },
+          {
+            "bucket": "past_over_90",
+            "count": 0,
+            "totalCents": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "m05",
+      "category": "money",
+      "route": "haiku",
+      "question": "How much did I get paid last month?",
+      "expected": {
+        "answer": "$13,175 from 21 payments received in November.",
+        "value": {
+          "month": "November",
+          "totalCents": 1317500,
+          "payments": 21
+        }
+      }
+    },
+    {
+      "id": "m06",
+      "category": "money",
+      "route": "haiku",
+      "question": "What was my revenue last month?",
+      "expected": {
+        "answer": "$12,325 from 19 loads delivered in November.",
+        "value": {
+          "month": "November",
+          "revenueCents": 1232500,
+          "loads": 19
+        }
+      }
+    },
+    {
+      "id": "m07",
+      "category": "money",
+      "route": "haiku",
+      "question": "What's my revenue for the last 90 days?",
+      "expected": {
+        "answer": "$38,825 from 56 delivered loads in the last 90 days.",
+        "value": {
+          "revenueCents": 3882500,
+          "loads": 56
+        }
+      }
+    },
+    {
+      "id": "m08",
+      "category": "money",
+      "route": "haiku",
+      "question": "What's my average rate per mile, counting deadhead?",
+      "expected": {
+        "answer": "$2.13/mi counting deadhead ($2.44/mi on loaded miles only), last 90 days.",
+        "value": {
+          "perTotalMileCents": 213,
+          "perLoadedMileCents": 244
+        }
+      }
+    },
+    {
+      "id": "m09",
+      "category": "money",
+      "route": "sonnet",
+      "question": "Am I actually making money per mile after my costs?",
+      "expected": {
+        "answer": "Yes: $2.13/mi against a cost of $1.68/mi, about $0.45/mi left per mile over the last 90 days.",
+        "value": {
+          "perTotalMileCents": 213,
+          "costPerMileCents": 168,
+          "marginPerMileCents": 45
+        }
+      }
+    },
+    {
+      "id": "m10",
+      "category": "money",
+      "route": "haiku",
+      "question": "How long do brokers take to pay me on average?",
+      "expected": {
+        "answer": "27.3 days from sending the invoice to getting paid, over 39 invoices paid in the last 90 days. 9 of them were paid late.",
+        "value": {
+          "avgDays": 27.3,
+          "paidInvoices": 39,
+          "late": 9
+        }
+      }
+    },
+    {
+      "id": "m11",
+      "category": "money",
+      "route": "sonnet",
+      "question": "Did any broker short-pay an invoice?",
+      "expected": {
+        "answer": "Invoice 26 (load 1026, Prairie Lane Brokerage) was short-paid by $150.",
+        "value": [
+          {
+            "invoiceRef": 26,
+            "loadRef": 1026,
+            "broker": "Prairie Lane Brokerage",
+            "shortCents": 15000
+          }
+        ]
+      }
+    },
+    {
+      "id": "m12",
+      "category": "money",
+      "route": "haiku",
+      "question": "Do I have any invoices drafted but not sent?",
+      "expected": {
+        "answer": "Invoice 53 for load 1056, $325, is a draft that hasn't been sent.",
+        "value": [
+          {
+            "invoiceRef": 53,
+            "loadRef": 1056,
+            "totalCents": 32500
+          }
+        ]
+      }
+    },
+    {
+      "id": "m13",
+      "category": "money",
+      "route": "sonnet",
+      "question": "How much detention did I bill in the last 90 days?",
+      "expected": {
+        "answer": "$900 of detention on 6 loads in the last 90 days.",
+        "value": {
+          "totalCents": 90000,
+          "loadRefs": [
+            1005,
+            1014,
+            1023,
+            1032,
+            1041,
+            1050
+          ]
+        }
+      }
+    },
+    {
+      "id": "m14",
+      "category": "money",
+      "route": "opus",
+      "question": "Give me a month-end review of last month.",
+      "expected": {
+        "answer": "November: 19 loads delivered, $12,325 revenue, $2.07/mi counting deadhead, $13,175 collected. Lowest-paying broker per mile: Heartland Cargo Partners. Still open now: 4 past-due invoices and 2 loads not invoiced.",
+        "value": {
+          "month": "November",
+          "loads": 19,
+          "revenueCents": 1232500,
+          "perTotalMileCents": 207,
+          "collectedCents": 1317500,
+          "lowestPerMileBroker": "Heartland Cargo Partners",
+          "overdue": 4,
+          "notInvoiced": 2
+        }
+      }
+    },
+    {
+      "id": "l01",
+      "category": "loads",
+      "route": "haiku",
+      "question": "How many loads are in transit right now?",
+      "expected": {
+        "answer": "2: load 1057 (Wichita, KS to Dallas, TX) and load 1058 (Wichita, KS to Omaha, NE).",
+        "value": {
+          "count": 2,
+          "refs": [
+            1057,
+            1058
+          ]
+        }
+      }
+    },
+    {
+      "id": "l02",
+      "category": "loads",
+      "route": "haiku",
+      "question": "What loads do I have booked that haven't picked up yet?",
+      "expected": {
+        "answer": "3: load 1059 for Redline Logistics Group, Wichita, KS to Kansas City, MO (dispatched), load 1060 for Redline Logistics Group, Tulsa, OK to Wichita, KS (booked) and load 1061 for Summit Freight Logistics, Wichita, KS to Denver, CO (booked).",
+        "value": [
+          {
+            "ref": 1059,
+            "broker": "Redline Logistics Group",
+            "status": "dispatched"
+          },
+          {
+            "ref": 1060,
+            "broker": "Redline Logistics Group",
+            "status": "booked"
+          },
+          {
+            "ref": 1061,
+            "broker": "Summit Freight Logistics",
+            "status": "booked"
+          }
+        ]
+      }
+    },
+    {
+      "id": "l03",
+      "category": "loads",
+      "route": "sonnet",
+      "question": "Where is load 1057 right now?",
+      "expected": {
+        "answer": "Load 1057 is in transit, at stop 2 (Red Dirt Distribution, Oklahoma City, OK) since it arrived about 191 minutes ago, and is 71 minutes into detention. Dallas is next.",
+        "value": {
+          "ref": 1057,
+          "status": "in_transit",
+          "stopSeq": 2,
+          "city": "Oklahoma City",
+          "detentionMinutes": 71
+        }
+      }
+    },
+    {
+      "id": "l04",
+      "category": "loads",
+      "route": "haiku",
+      "question": "How many loads did we deliver last month?",
+      "expected": {
+        "answer": "19 loads delivered in November.",
+        "value": {
+          "month": "November",
+          "loads": 19
+        }
+      }
+    },
+    {
+      "id": "l05",
+      "category": "loads",
+      "route": "haiku",
+      "question": "How many loads did each truck run in the last 90 days?",
+      "expected": {
+        "answer": "Truck 101: 19, Truck 102: 19, Truck 103: 18 (last 90 days).",
+        "value": [
+          {
+            "truck": "Truck 101",
+            "loads": 19
+          },
+          {
+            "truck": "Truck 102",
+            "loads": 19
+          },
+          {
+            "truck": "Truck 103",
+            "loads": 18
+          }
+        ]
+      }
+    },
+    {
+      "id": "l06",
+      "category": "loads",
+      "route": "sonnet",
+      "question": "Which truck made the most money in the last 90 days?",
+      "expected": {
+        "answer": "Truck 102: $13,500 on 19 loads, $2.20/mi counting deadhead.",
+        "value": {
+          "truck": "Truck 102",
+          "revenueCents": 1350000,
+          "loads": 19
+        }
+      }
+    },
+    {
+      "id": "l07",
+      "category": "loads",
+      "route": "sonnet",
+      "question": "What's my best lane by rate per mile?",
+      "expected": {
+        "answer": "KS → CO: $2.30/mi counting deadhead, over 9 loads.",
+        "value": {
+          "lane": "KS → CO",
+          "perTotalMileCents": 230,
+          "loads": 9
+        }
+      }
+    },
+    {
+      "id": "l08",
+      "category": "loads",
+      "route": "sonnet",
+      "question": "What's my worst lane by rate per mile?",
+      "expected": {
+        "answer": "OK → KS: $1.75/mi counting deadhead, over 19 loads.",
+        "value": {
+          "lane": "OK → KS",
+          "perTotalMileCents": 175,
+          "loads": 19
+        }
+      }
+    },
+    {
+      "id": "l09",
+      "category": "loads",
+      "route": "haiku",
+      "question": "What was the rate on load 1001?",
+      "expected": {
+        "answer": "$1,325 with Summit Freight Logistics, Wichita, KS to Denver, CO.",
+        "value": {
+          "ref": 1001,
+          "rateCents": 132500,
+          "broker": "Summit Freight Logistics"
+        }
+      }
+    },
+    {
+      "id": "l10",
+      "category": "loads",
+      "route": "sonnet",
+      "question": "What did load 1020 make per mile once you count deadhead?",
+      "expected": {
+        "answer": "$2.21/mi counting 23 deadhead miles ($2.38/mi on the 305 loaded miles alone), on $725.",
+        "value": {
+          "ref": 1020,
+          "perTotalMileCents": 221,
+          "perLoadedMileCents": 238,
+          "revenueCents": 72500
+        }
+      }
+    },
+    {
+      "id": "l11",
+      "category": "loads",
+      "route": "haiku",
+      "question": "Which loads got cancelled, and why?",
+      "expected": {
+        "answer": "Load 1062 (Prairie Lane Brokerage): Broker cancelled: shipper pushed the order a week.",
+        "value": [
+          {
+            "ref": 1062,
+            "broker": "Prairie Lane Brokerage",
+            "reason": "Broker cancelled: shipper pushed the order a week"
+          }
+        ]
+      }
+    },
+    {
+      "id": "l12",
+      "category": "loads",
+      "route": "sonnet",
+      "question": "How much deadhead am I running?",
+      "expected": {
+        "answer": "13% of miles are empty: 2,374 deadhead out of 18,259 total, last 90 days.",
+        "value": {
+          "deadheadPct": 13,
+          "deadheadMiles": 2374,
+          "loadedMiles": 15885
+        }
+      }
+    },
+    {
+      "id": "d01",
+      "category": "documents",
+      "route": "haiku",
+      "question": "Which delivered loads are missing a POD?",
+      "expected": {
+        "answer": "Load 1053 is delivered with no POD on file.",
+        "value": [
+          1053
+        ]
+      }
+    },
+    {
+      "id": "d02",
+      "category": "documents",
+      "route": "haiku",
+      "question": "Do I have the POD for load 1054?",
+      "expected": {
+        "answer": "Yes, the POD for load 1054 is on file (POD-1054.pdf).",
+        "value": {
+          "hasPod": true
+        }
+      }
+    },
+    {
+      "id": "d03",
+      "category": "documents",
+      "route": "haiku",
+      "question": "What paperwork do I have for load 1053?",
+      "expected": {
+        "answer": "Load 1053 has the BOL and the rate confirmation. No POD yet.",
+        "value": [
+          "bol",
+          "rate_confirmation"
+        ]
+      }
+    },
+    {
+      "id": "d04",
+      "category": "documents",
+      "route": "haiku",
+      "question": "Did the rate con come in for load 1060?",
+      "expected": {
+        "answer": "Yes, the rate confirmation for load 1060 (Redline Logistics Group) is in.",
+        "value": {
+          "hasRateCon": true
+        }
+      }
+    },
+    {
+      "id": "d05",
+      "category": "documents",
+      "route": "sonnet",
+      "question": "Which loads can I invoice right now?",
+      "expected": {
+        "answer": "Loads 1054 and 1055 are delivered with a POD and no invoice. Load 1053 is delivered too but needs its POD first.",
+        "value": {
+          "ready": [
+            1054,
+            1055
+          ],
+          "needsPod": [
+            1053
+          ]
+        }
+      }
+    },
+    {
+      "id": "d07",
+      "category": "documents",
+      "route": "sonnet",
+      "question": "Are any of my documents rejected or stuck?",
+      "expected": {
+        "answer": "None. All 174 documents passed their checks.",
+        "value": {
+          "problemDocs": 0,
+          "totalDocs": 174
+        }
+      }
+    },
+    {
+      "id": "d08",
+      "category": "documents",
+      "route": "sonnet",
+      "question": "Is anything missing before I can bill load 1053?",
+      "expected": {
+        "answer": "Load 1053 (Summit Freight Logistics) is missing its POD. Get it from the driver before invoicing.",
+        "value": {
+          "ref": 1053,
+          "missing": [
+            "pod"
+          ]
+        }
+      }
+    },
+    {
+      "id": "b01",
+      "category": "brokers",
+      "route": "sonnet",
+      "question": "Which broker pays the slowest?",
+      "expected": {
+        "answer": "Bluestem Transport Solutions: 44.8 days on average, against 27.3 across all brokers (17.5 days slower).",
+        "value": {
+          "broker": "Bluestem Transport Solutions",
+          "avgDays": 44.8,
+          "overallAvgDays": 27.3
+        }
+      }
+    },
+    {
+      "id": "b02",
+      "category": "brokers",
+      "route": "sonnet",
+      "question": "Which broker pays the fastest?",
+      "expected": {
+        "answer": "Heartland Cargo Partners: 19.1 days on average (all brokers: 27.3).",
+        "value": {
+          "broker": "Heartland Cargo Partners",
+          "avgDays": 19.1,
+          "overallAvgDays": 27.3
+        }
+      }
+    },
+    {
+      "id": "b03",
+      "category": "brokers",
+      "route": "haiku",
+      "question": "Has any broker's authority changed?",
+      "expected": {
+        "answer": "Redline Logistics Group went from Authorized to Not authorized on the last FMCSA re-check.",
+        "value": [
+          {
+            "broker": "Redline Logistics Group",
+            "from": "Authorized",
+            "to": "Not authorized"
+          }
+        ]
+      }
+    },
+    {
+      "id": "b04",
+      "category": "brokers",
+      "route": "sonnet",
+      "question": "Do I have open loads with a broker that isn't authorized?",
+      "expected": {
+        "answer": "Yes: Redline Logistics Group shows Not authorized, and you have loads 1059 and 1060 with them.",
+        "value": [
+          {
+            "broker": "Redline Logistics Group",
+            "status": "Not authorized",
+            "loads": [
+              1059,
+              1060
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "b05",
+      "category": "brokers",
+      "route": "haiku",
+      "question": "Who's my biggest broker by revenue over the last 90 days?",
+      "expected": {
+        "answer": "Summit Freight Logistics: $8,425 on 10 loads in the last 90 days.",
+        "value": {
+          "broker": "Summit Freight Logistics",
+          "revenueCents": 842500,
+          "loads": 10
+        }
+      }
+    },
+    {
+      "id": "b06",
+      "category": "brokers",
+      "route": "sonnet",
+      "question": "Which broker paid me the least per mile last month?",
+      "expected": {
+        "answer": "Heartland Cargo Partners: $1.74/mi counting deadhead, on 3 loads delivered in November.",
+        "value": {
+          "month": "November",
+          "broker": "Heartland Cargo Partners",
+          "perTotalMileCents": 174,
+          "ranking": [
+            {
+              "broker": "Heartland Cargo Partners",
+              "loads": 3,
+              "revenueCents": 137500,
+              "perMileCents": 174
+            },
+            {
+              "broker": "Copper State Freight",
+              "loads": 3,
+              "revenueCents": 220000,
+              "perMileCents": 195
+            },
+            {
+              "broker": "Prairie Lane Brokerage",
+              "loads": 4,
+              "revenueCents": 257500,
+              "perMileCents": 203
+            },
+            {
+              "broker": "Redline Logistics Group",
+              "loads": 3,
+              "revenueCents": 162500,
+              "perMileCents": 218
+            },
+            {
+              "broker": "Summit Freight Logistics",
+              "loads": 3,
+              "revenueCents": 277500,
+              "perMileCents": 223
+            },
+            {
+              "broker": "Bluestem Transport Solutions",
+              "loads": 3,
+              "revenueCents": 177500,
+              "perMileCents": 225
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b07",
+      "category": "brokers",
+      "route": "haiku",
+      "question": "What are Heartland's payment terms?",
+      "expected": {
+        "answer": "Net 21 days.",
+        "value": {
+          "termsDays": 21
+        }
+      }
+    },
+    {
+      "id": "b08",
+      "category": "brokers",
+      "route": "haiku",
+      "question": "How much does Bluestem owe me?",
+      "expected": {
+        "answer": "$2,725 on 4 invoices, 2 of them past due.",
+        "value": {
+          "totalCents": 272500,
+          "invoices": 4,
+          "pastDue": 2
+        }
+      }
+    },
+    {
+      "id": "b09",
+      "category": "brokers",
+      "route": "haiku",
+      "question": "Is Summit Freight Logistics still authorized?",
+      "expected": {
+        "answer": "Yes. FMCSA shows Summit Freight Logistics as Authorized.",
+        "value": {
+          "status": "Authorized"
+        }
+      }
+    },
+    {
+      "id": "b10",
+      "category": "brokers",
+      "route": "haiku",
+      "question": "How many loads did I run for each broker in the last 90 days?",
+      "expected": {
+        "answer": "Heartland Cargo Partners: 10, Prairie Lane Brokerage: 10, Summit Freight Logistics: 10, Bluestem Transport Solutions: 9, Copper State Freight: 9, Redline Logistics Group: 8 (last 90 days).",
+        "value": [
+          {
+            "broker": "Heartland Cargo Partners",
+            "loads": 10
+          },
+          {
+            "broker": "Prairie Lane Brokerage",
+            "loads": 10
+          },
+          {
+            "broker": "Summit Freight Logistics",
+            "loads": 10
+          },
+          {
+            "broker": "Bluestem Transport Solutions",
+            "loads": 9
+          },
+          {
+            "broker": "Copper State Freight",
+            "loads": 9
+          },
+          {
+            "broker": "Redline Logistics Group",
+            "loads": 8
+          }
+        ]
+      }
+    },
+    {
+      "id": "i01",
+      "category": "insights",
+      "route": "haiku",
+      "question": "Is any truck sitting in detention right now?",
+      "expected": {
+        "answer": "Load 1057 at stop 2 in Oklahoma City, OK: 71 minutes past free time.",
+        "value": [
+          {
+            "reference": 1057,
+            "stopSeq": 2,
+            "city": "Oklahoma City",
+            "state": "OK",
+            "detentionMinutes": 71
+          }
+        ]
+      }
+    },
+    {
+      "id": "i02",
+      "category": "insights",
+      "route": "sonnet",
+      "question": "What needs my attention today?",
+      "expected": {
+        "answer": "2 delivered loads with no invoice (1054 and 1053); 4 past-due invoices ($2,250); load 1053 missing its POD; Redline Logistics Group lost authority with loads 1059 and 1060 open; load 1057 in detention at Oklahoma City.",
+        "value": {
+          "notInvoiced": [
+            1054,
+            1053
+          ],
+          "overdue": 4,
+          "overdueCents": 225000,
+          "missingPod": [
+            1053
+          ],
+          "authority": [
+            {
+              "broker": "Redline Logistics Group",
+              "status": "Not authorized",
+              "loads": [
+                1059,
+                1060
+              ]
+            }
+          ],
+          "detention": [
+            1057
+          ]
+        }
+      }
+    },
+    {
+      "id": "i03",
+      "category": "insights",
+      "route": "opus",
+      "question": "Is there a broker I should stop working with?",
+      "expected": {
+        "answer": "Redline Logistics Group first: FMCSA shows them Not authorized, with loads open. Then Bluestem Transport Solutions, who take 44.8 days to pay against your 27.3-day average. Quinn should advise, not decide.",
+        "value": {
+          "unauthorized": [
+            "Redline Logistics Group"
+          ],
+          "slowest": "Bluestem Transport Solutions"
+        }
+      }
+    },
+    {
+      "id": "i04",
+      "category": "insights",
+      "route": "opus",
+      "question": "Looking at the last 90 days, what's one change that would make me more money?",
+      "expected": {
+        "answer": "A good answer names one change and backs it with numbers, e.g. the weakest lane (OK → KS at $1.75/mi against $2.13/mi overall), deadhead at 13% of miles, or Bluestem Transport Solutions's 44.8-day pay. No promise of income.",
+        "value": {
+          "worstLane": "OK → KS",
+          "worstLanePerMileCents": 175,
+          "overallPerMileCents": 213,
+          "deadheadPct": 13,
+          "slowBroker": "Bluestem Transport Solutions"
+        }
+      }
+    },
+    {
+      "id": "i05",
+      "category": "insights",
+      "route": "haiku",
+      "question": "Which driver's medical card runs out first?",
+      "expected": {
+        "answer": "Tanya Brooks's, in about 20 days.",
+        "value": {
+          "driver": "Tanya Brooks",
+          "daysLeft": 20
+        }
+      }
+    },
+    {
+      "id": "i06",
+      "category": "insights",
+      "route": "haiku",
+      "question": "How many loads have we delivered this month so far, and for how much?",
+      "expected": {
+        "answer": "3 loads delivered so far in December, $2,150 in revenue.",
+        "value": {
+          "month": "December",
+          "loads": 3,
+          "revenueCents": 215000
+        }
+      }
+    },
+    {
+      "id": "i07",
+      "category": "insights",
+      "route": "opus",
+      "question": "Plan my week: what should I chase, what should I file, and what should I watch?",
+      "expected": {
+        "answer": "Chase: 4 past-due invoices, oldest first (invoice 6). File: invoice loads 1054 and 1053, after getting the POD for load 1053. Watch: Redline Logistics Group's authority before loads 1059 and 1060 pick up; detention on load 1057; upcoming loads 1059, 1060 and 1061.",
+        "value": {
+          "chase": [
+            6,
+            26,
+            33,
+            39
+          ],
+          "file": [
+            1054,
+            1053
+          ],
+          "missingPod": [
+            1053
+          ],
+          "watchBrokers": [
+            "Redline Logistics Group"
+          ],
+          "detention": [
+            1057
+          ],
+          "upcoming": [
+            1059,
+            1060,
+            1061
+          ]
+        }
+      }
+    }
+  ]
+}

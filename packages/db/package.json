@@ -6,12 +6,15 @@
   "description": "Phase 0 schema, migrations and the tenant-scoped client. The only package that talks to Postgres.",
   "exports": {
     ".": "./src/index.ts",
-    "./schema": "./src/schema/index.ts"
+    "./schema": "./src/schema/index.ts",
+    "./test-database-guard": "./src/test-database-guard.ts",
+    "./quinn-sample": "./src/scripts/seed-quinn-sample.ts"
   },
   "scripts": {
     "generate": "drizzle-kit generate",
     "migrate": "node --env-file-if-exists=../../.env --experimental-strip-types src/migrate.ts",
     "keypair": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/generate-credential-keypair.ts",
+    "seed:quinn-sample": "node --experimental-strip-types src/scripts/seed-quinn-sample.ts",
     "push": "drizzle-kit push",
     "studio": "drizzle-kit studio",
     "typecheck": "tsc --noEmit",
