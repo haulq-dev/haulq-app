@@ -81,6 +81,7 @@ import { usageRoutes } from './routes/usage.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
 import { truckRoutes } from './routes/trucks.ts';
 import { quinnRoutes } from './routes/quinn.ts';
+import { quinnAdminRoutes } from './routes/quinn-admin.ts';
 import { createQuinnModelClient, type QuinnModelClient } from './quinn/client.ts';
 import { startQuinnHoldSweeper } from './quinn/hold-sweeper.ts';
 import { startQuinnDigestLoop } from './quinn/digest-loop.ts';
@@ -503,6 +504,7 @@ export async function buildServer(
   await app.register(timelineRoutes);
   // Quinn (QUINN_BUILD_PLAN.md). Behind QUINN_ENABLED: off, the routes don't exist.
   if (env.QUINN_ENABLED) await app.register(quinnRoutes);
+  if (env.QUINN_ENABLED) await app.register(quinnAdminRoutes);
 
   // Still to land:
   //   Phase 0b  /v1/verify

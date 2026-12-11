@@ -13,6 +13,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { readSession, request, writeSession } from '../lib/api.ts';
 import { usingClerk } from '../lib/auth.ts';
+import { useQuinnBalance } from '../lib/quinn.ts';
 import { AccountMenu, OrgPicker, useOrgs, useSession } from './AuthGate.tsx';
 import { Logo } from './Logo.tsx';
 import { PlansScreen } from './PlansScreen.tsx';
@@ -302,12 +303,15 @@ export function Shell({ children }: { children: ReactNode }) {
   // attach it to a load or make one from it.
   const showDocumentsBadge = canDispatch(currentOrg?.role) && currentOrg?.status === 'active';
   const documentCounts = useDocumentCounts({ enabled: showDocumentsBadge, refetchMs: 60_000 });
+  // In the nav only when the API has Quinn switched on.
+  const quinn = useQuinnBalance({ role: currentOrg?.role, active: currentOrg?.status === 'active' });
   const sections = navFor(currentOrg?.role);
   const primaryNav: NavItem[] = [
     ...sections.primary.map((item) =>
       item.to === '/documents' && showDocumentsBadge ? { ...item, badge: documentCounts.data?.unattached ?? 0 } : item,
     ),
     ...(showAutopilot ? [{ ...AUTOPILOT_NAV, badge: pending.data ?? 0 }] : []),
+    ...(quinn.data && isOfficeRole(currentOrg?.role) ? [{ to: '/quinn', label: 'Quinn' }] : []),
   ];
   const fleetNav = sections.fleet;
   const accountNav = sections.account;

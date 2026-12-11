@@ -73,6 +73,17 @@ export const apiClient = createApiClient({
   onOrgUnresolved: (session) => writeSession({ userId: session.userId }),
 });
 
+/**
+ * `fetch` with the same base URL and auth headers as `request`, for a
+ * response that must be read as it arrives (Quinn's event stream).
+ */
+export async function authedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(`${BASE}${path}`, {
+    ...init,
+    headers: { ...(await authHeaders(readSession())), ...(init.headers as Record<string, string> | undefined) },
+  });
+}
+
 export const request = apiClient.request;
 export const requestBlob = apiClient.requestBlob;
 

@@ -19,6 +19,7 @@ import {
   creditBalance,
   getOrg,
   getQuinnConversation,
+  latestPlanLot,
   listQuinnMessages,
   setQuinnMessageFeedback,
 } from '@haulq/db';
@@ -30,6 +31,9 @@ import { sseFrame, type QuinnEvent } from '../quinn/events.ts';
 import { askQuinn, ConversationNotFoundError } from '../quinn/loop.ts';
 import { ENTRY_POINTS } from '../quinn/router.ts';
 import type { Plan, Role } from '../quinn/skills/types.ts';
+
+/** Plan credits a month (HaulQ_AI_Assistant_Scope.docx), for an org with no plan grant yet. */
+const DEFAULT_MONTHLY_CREDITS: Record<Plan, number> = { carrier: 500, fleet: 2000 };
 
 const AskSchema = z.object({
   question: z.string().trim().min(1).max(4000),
@@ -151,7 +155,12 @@ export async function quinnRoutes(app: FastifyInstance) {
     { schema: { tags: ['Quinn'], summary: 'Quinn credit balance' } },
     async (request) => {
       const { s } = await quinnCaller(request);
-      return creditBalance(s);
+      const [balance, planLot, org] = await Promise.all([creditBalance(s), latestPlanLot(s), getOrg(s)]);
+      return {
+        ...balance,
+        planCredits: planLot?.granted ?? DEFAULT_MONTHLY_CREDITS[org?.plan ?? 'carrier'],
+        refreshesAt: planLot?.expiresAt?.toISOString() ?? null,
+      };
     },
   );
 

@@ -49,7 +49,11 @@ Request body: `{ question, entryPoint?: 'chat', conversationId?: uuid }`. Each e
 
 `stopReason` can be `end_turn`, `refusal`, `max_tokens` or `tool_round_limit`. A refusal still charges for the tokens it used, and its polite text arrives as a `text` event. `parseSse()` in `events.ts` turns a response body back into events.
 
-Other routes: `GET /v1/quinn/balance`, `GET /v1/quinn/conversations/:id`, and `POST /v1/quinn/messages/:id/feedback` with `{ feedback: 1 | -1 | null, note? }`.
+Other routes: `GET /v1/quinn/balance`, `GET /v1/quinn/conversations/:id`, and `POST /v1/quinn/messages/:id/feedback` with `{ feedback: 1 | -1 | null, note? }`. The balance also returns `planCredits` (the size of the last plan grant, or 500 Core / 2,000 Fleet before the first one) and `refreshesAt` (when that grant expires, or null).
+
+The web panel (`apps/web/src/routes/Quinn.tsx`) also reads a `followups` event, `{ "suggestions": ["…"] }` (1.7), and shows up to three chips. Send it before or after `done`, but before the stream closes.
+
+`GET /v1/admin/quinn/costs?days=30` (`routes/quinn-admin.ts`) is HaulQ's own cost report across all orgs, behind Basic Auth (`QUINN_ADMIN_USER`, `QUINN_ADMIN_PASSWORD`; 503 when unset).
 
 ## Skills
 

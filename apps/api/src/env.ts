@@ -437,6 +437,12 @@ const EnvSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /**
+   * HTTP Basic Auth for HaulQ's own `GET /v1/admin/quinn/costs`. It reports
+   * every org, so no tenant login can reach it. Unset, the route returns 503.
+   */
+  QUINN_ADMIN_USER: z.string().optional(),
+  QUINN_ADMIN_PASSWORD: z.string().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
