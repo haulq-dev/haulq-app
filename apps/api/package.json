@@ -16,7 +16,8 @@
     "quinn:reset-demo": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/reset-quinn-demo.ts",
     "quinn:digest-preview": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/quinn-digest-preview.ts",
     "quinn:backfill-credits": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/quinn-backfill-plan-credits.ts",
-    "quinn:grant-credits": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/quinn-grant-credits.ts"
+    "quinn:grant-credits": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/quinn-grant-credits.ts",
+    "quinn:fill-demo": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/quinn-fill-demo.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

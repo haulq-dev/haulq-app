@@ -227,6 +227,48 @@ export async function seedQuinnSample(db: Database): Promise<QuinnSampleResult> 
   // every screen (Track, Routes, detention alerts) is open in the demo. No
   // repository function sets these outside a Stripe webhook.
   await db.update(orgs).set({ slug: QUINN_SAMPLE_SLUG, status: 'active', plan: 'fleet' }).where(eq(orgs.id, org.id));
+
+  const filled = await fillQuinnSample(db, org.id, now);
+  return { ...filled, ownerUserId: owner.id };
+}
+
+/**
+ * How much of each kind of work an org holds. `quinn:fill-demo` refuses any
+ * org where one of these is above zero.
+ */
+export async function orgContentCounts(
+  db: Database,
+  orgId: string,
+): Promise<{ loads: number; brokers: number; trucks: number; drivers: number; invoices: number }> {
+  const [row] = await db.execute<{ loads: number; brokers: number; trucks: number; drivers: number; invoices: number }>(sql`
+    select (select count(*) from loads where org_id = ${orgId})::int as loads,
+           (select count(*) from brokers where org_id = ${orgId})::int as brokers,
+           (select count(*) from trucks where org_id = ${orgId})::int as trucks,
+           (select count(*) from drivers where org_id = ${orgId})::int as drivers,
+           (select count(*) from invoices where org_id = ${orgId})::int as invoices`);
+  return {
+    loads: Number(row?.loads ?? 0),
+    brokers: Number(row?.brokers ?? 0),
+    trucks: Number(row?.trucks ?? 0),
+    drivers: Number(row?.drivers ?? 0),
+    invoices: Number(row?.invoices ?? 0),
+  };
+}
+
+/**
+ * Write the sample carrier's fleet, brokers, loads, invoices, payments and
+ * documents into an org that already exists. `seedQuinnSample` uses it for
+ * Sample Trucking Co.; `apps/api`'s `quinn:fill-demo` uses it for a live demo
+ * org, which must be empty first (this numbers loads from 1001 and creates
+ * brokers by name). Changes nothing about the org itself except its
+ * operating costs, which the demo needs to open on Today.
+ */
+export async function fillQuinnSample(
+  db: Database,
+  orgId: string,
+  now: number = Date.now(),
+): Promise<Omit<QuinnSampleResult, 'ownerUserId'>> {
+  const org = { id: orgId };
   await db.execute(
     sql`insert into org_counters (org_id, load_next) values (${org.id}, ${QUINN_SAMPLE_FIRST_REFERENCE})
         on conflict (org_id) do update set load_next = excluded.load_next`,
@@ -545,7 +587,6 @@ export async function seedQuinnSample(db: Database): Promise<QuinnSampleResult> 
 
   return {
     orgId: org.id,
-    ownerUserId: owner.id,
     loadCount: Number(count?.n ?? 0),
     refs: {
       deliveredNotInvoiced: [notInvoiced.load.reference, noPod.load.reference].sort((a, b) => a - b),
