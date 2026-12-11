@@ -30,6 +30,7 @@ import {
   insightsSummary,
   listAllMembers,
   listDigestOrgs,
+  paidSoFarByInvoice,
   recordEvent,
   type ActionQueue,
   type Database,
@@ -84,28 +85,40 @@ export function digestFigures(r: InsightsSummary, q: ActionQueue): string[] {
     lines.push(`- Load ${l.reference}, ${l.brokerName ?? 'no broker'}, delivered ${days(l.daysSinceDelivered)} ago`);
   }
   const overdueCents = q.overdueInvoices.reduce((sum, i) => sum + i.totalCents, 0);
-  lines.push(`Overdue invoices: ${q.overdueInvoices.length}, totalling ${money(overdueCents)}`);
+  lines.push(`Overdue invoices: ${q.overdueInvoices.length}, ${money(overdueCents)} still owed`);
   for (const i of q.overdueInvoices.slice(0, LIST_LIMIT)) {
     lines.push(
       `- Invoice ${i.reference} (load ${i.loadReference}), ${i.brokerName ?? 'no broker'}, ` +
-        `${money(i.totalCents)}, ${days(i.daysOverdue)} overdue`,
+        `${money(i.totalCents)} owed, ${days(i.daysOverdue)} overdue`,
     );
   }
   return lines;
 }
 
 const NUMBER = /\d+(?:,\d{3})*(?:\.\d+)?/g;
-const NUMBER_WORDS =
-  /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen|half|double|triple)\b/i;
+// Words that stand for one exact number. "Two loads" is fine when the data
+// says 2 loads, so these are checked like digits rather than refused.
+const WORD_VALUES: Record<string, number> = {
+  two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+  seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40,
+  fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
+};
+const WORD_NUMBER = new RegExp(`\\b(${Object.keys(WORD_VALUES).join('|')})\\b`, 'gi');
+// Words that scale or combine a number, so the result can't be checked.
+const SCALING_WORDS = /\b(hundred|thousand|million|dozen|half|double|triple|twice)\b/i;
 
 const numbersIn = (text: string) => (text.match(NUMBER) ?? []).map((n) => Number(n.replace(/,/g, '')));
+const wordNumbersIn = (text: string) => (text.match(WORD_NUMBER) ?? []).map((w) => WORD_VALUES[w.toLowerCase()]!);
 
-/** True when every number in `output` is one of the numbers in `input`. */
+/** True when every number in `output`, in digits or a plain word, is one of the numbers in `input`. */
 export function numbersAreFromData(output: string, input: string): boolean {
-  // "$9.6k" and "three invoices" would slip past a digit comparison.
-  if (/\d\s?[km]\b/i.test(output) || NUMBER_WORDS.test(output)) return false;
+  // "$9.6k" would slip past a digit comparison.
+  if (/\d\s?[km]\b/i.test(output) || SCALING_WORDS.test(output)) return false;
+  // A hyphenated word number ("twenty-two") is two words; refuse it rather than guess.
+  if (new RegExp(`${WORD_NUMBER.source}-`, 'i').test(output)) return false;
   const known = new Set(numbersIn(input));
-  return numbersIn(output).every((n) => known.has(n));
+  return [...numbersIn(output), ...wordNumbersIn(output)].every((n) => known.has(n));
 }
 
 export function buildDigestParams(figures: string[]): QuinnStreamParams {
@@ -168,7 +181,14 @@ export async function sendDigest(deps: DigestDeps, org: { id: string; name: stri
   }
   if (!(await claimQuinnDigest(s, week))) return 'already_done';
 
-  const figures = digestFigures(insights, queue);
+  // Overdue amounts are what is still owed: partial payments come off, the
+  // same figure the Today nudge and Quinn's answers use.
+  const paid = await paidSoFarByInvoice(s, queue.overdueInvoices.map((i) => i.invoiceId));
+  const owedQueue = {
+    ...queue,
+    overdueInvoices: queue.overdueInvoices.map((i) => ({ ...i, totalCents: i.totalCents - (paid.get(i.invoiceId) ?? 0) })),
+  };
+  const figures = digestFigures(insights, owedQueue);
   const params = buildDigestParams(figures);
   const message = await deps.client.stream(params).finalMessage();
   const cost = costOfCall(message.model, message.usage);

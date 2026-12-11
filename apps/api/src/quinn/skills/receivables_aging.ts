@@ -9,7 +9,8 @@ export default defineSkill({
   name: 'receivables_aging',
   description:
     'Money still owed on sent, unpaid invoices, in buckets: current, 1-30, 31-60, 61-90 and over 90 days ' +
-    'past due, with count and invoice total for each, plus what is still owed after partial payments. ' +
+    'past due, with count and invoice total for each, plus what is still owed after partial payments, ' +
+    'overall and for past-due invoices. Quote these totals; don\'t add up or net invoices yourself. ' +
     'Use for "who owes me", "how much is past due".',
   input: z.object({}),
   roles: OFFICE_ROLES,
@@ -26,6 +27,16 @@ export default defineSkill({
       partialPaymentsReceivedUsd: dollars(open.paidSoFarCents),
       partiallyPaidInvoices: open.partiallyPaidCount,
       stillOwedUsd: dollars(open.owedCents),
+      pastDue: {
+        invoices: open.pastDue.invoiceCount,
+        invoiceTotalUsd: dollars(open.pastDue.billedCents),
+        stillOwedUsd: dollars(open.pastDue.owedCents),
+      },
+      notYetDue: {
+        invoices: open.invoiceCount - open.pastDue.invoiceCount,
+        invoiceTotalUsd: dollars(open.billedCents - open.pastDue.billedCents),
+        stillOwedUsd: dollars(open.owedCents - open.pastDue.owedCents),
+      },
     };
   },
 });

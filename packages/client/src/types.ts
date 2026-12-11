@@ -35,6 +35,8 @@ export interface OrgSummary {
   /** Anything but `'active'` means no confirmed subscription. See `access.ts`. */
   status: OrgStatus;
   plan: OrgPlan | null;
+  /** From `orgs.slug`. `sample-trucking-co` is the seeded Quinn demo org. */
+  slug?: string | null;
 }
 
 export interface OnboardingStep {

@@ -94,6 +94,8 @@ export interface OrgSummary {
   /** Drives the payment gate in `Shell.tsx`. Anything but `'active'` means no confirmed subscription. */
   status: 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled';
   plan: 'carrier' | 'fleet' | null;
+  /** From `orgs.slug`. `sample-trucking-co` is the seeded Quinn demo org. */
+  slug?: string | null;
 }
 
 export function useOrgs() {

@@ -240,6 +240,9 @@ const SHAPES: Record<string, (o: Record<string, any>) => void> = {
     assert.equal(typeof o.stillOwedUsd, 'number');
     assert.ok(o.partialPaymentsReceivedUsd > 0, 'the sample has a partial payment');
     assert.equal(o.stillOwedUsd, Math.round((o.invoiceTotalsUsd - o.partialPaymentsReceivedUsd) * 100) / 100);
+    // The sample's four past-due invoices: $2,250 billed, $225 paid on invoice 26.
+    assert.deepEqual(o.pastDue, { invoices: 4, invoiceTotalUsd: 2250, stillOwedUsd: 2025 });
+    assert.deepEqual(o.notYetDue, { invoices: 9, invoiceTotalUsd: 5025, stillOwedUsd: 5025 });
   },
   revenue_by(o) {
     assert.equal(o.groupedBy, 'broker');

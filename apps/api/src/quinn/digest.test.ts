@@ -70,10 +70,20 @@ describe('quinn digest: the number check', () => {
   it('accepts figures from the data, however they are punctuated', () => {
     assert.ok(numbersAreFromData('You made $2,400 with 3 invoices overdue and 4.8% deadhead.', input));
     assert.ok(numbersAreFromData('One thing to do: chase the overdue invoices.', input));
+    // A plain number word counts when its value is in the data.
+    assert.ok(numbersAreFromData('Three invoices are overdue.', input));
   });
 
-  it('rejects an invented, rounded, abbreviated or spelled-out figure', () => {
-    for (const bad of ['You made $2,500.', 'About 5% deadhead.', 'You made $2.4k.', 'Chase all three invoices.']) {
+  it('rejects an invented, rounded, abbreviated or scaled figure', () => {
+    for (const bad of [
+      'You made $2,500.',
+      'About 5% deadhead.',
+      'You made $2.4k.',
+      'Chase all four invoices.',
+      'Twenty-two loads moved.',
+      'Deadhead was half your miles.',
+      'Revenue of two thousand dollars.',
+    ]) {
       assert.equal(numbersAreFromData(bad, input), false, bad);
     }
   });

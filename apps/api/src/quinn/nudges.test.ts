@@ -90,7 +90,7 @@ suite('quinn nudges', () => {
     for (const ref of sample.refs.deliveredNotInvoiced) {
       assert.ok(ofType(all, 'uninvoiced').some((n) => n.title.includes(`Load ${ref} `)), `uninvoiced ${ref}`);
     }
-    assert.match(ofType(all, 'overdue')[0]!.title, /^4 invoices are past due, \$[\d,.]+ total\.$/);
+    assert.match(ofType(all, 'overdue')[0]!.title, /^4 invoices are past due, \$2,025\.00 still owed\.$/);
     assert.equal(ofType(all, 'missing_pod').length, 1);
     assert.match(ofType(all, 'missing_pod')[0]!.title, new RegExp(`Load ${sample.refs.missingPod} `));
     assert.equal(ofType(all, 'slow_broker').length, 1);

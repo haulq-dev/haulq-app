@@ -233,7 +233,8 @@ export async function seedQuinnSample(db: Database): Promise<QuinnSampleResult> 
   );
 
   const s: Scope = scope(db, { orgId: org.id, actor: ACTOR, correlationId: randomUUID() });
-  await saveOperatingFacts(s, { costPerMileCents: 168, fuelCostPerGallonCents: 389, mpg: 7 }, { completeForScoring: false });
+  // Fixed weekly cost too, so Setup's essentials are done and the demo opens on Today.
+  await saveOperatingFacts(s, { costPerMileCents: 168, fixedWeeklyCostCents: 180_000, fuelCostPerGallonCents: 389, mpg: 7 }, { completeForScoring: false });
 
   // --- fleet ---------------------------------------------------------------
   const truckIds: string[] = [];

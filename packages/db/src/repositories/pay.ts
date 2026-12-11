@@ -1025,14 +1025,26 @@ export async function paymentsReceived(s: Scope, w: { from: Date; to: Date }): P
  */
 export async function openBalanceSummary(
   s: Scope,
-): Promise<{ invoiceCount: number; billedCents: number; paidSoFarCents: number; owedCents: number; partiallyPaidCount: number }> {
+): Promise<{
+  invoiceCount: number;
+  billedCents: number;
+  paidSoFarCents: number;
+  owedCents: number;
+  partiallyPaidCount: number;
+  /** The same figures for invoices past their due date, matching `receivablesAging`'s past buckets. */
+  pastDue: { invoiceCount: number; billedCents: number; owedCents: number };
+}> {
   const paid = sql<number>`coalesce((select sum(p.payment_amount) from payments p where p.invoice_id = invoices.id), 0)`;
+  const late = sql`${invoices.dueAt} is not null and ${invoices.dueAt} < now()`;
   const [row] = await s.db
     .select({
       n: sql<number>`count(*)::int`,
       billed: sql<number>`coalesce(sum(${invoices.totalAmount}), 0)::bigint`,
       paid: sql<number>`coalesce(sum(${paid}), 0)::bigint`,
       partial: sql<number>`count(*) filter (where ${paid} > 0)::int`,
+      lateN: sql<number>`count(*) filter (where ${late})::int`,
+      lateBilled: sql<number>`coalesce(sum(${invoices.totalAmount}) filter (where ${late}), 0)::bigint`,
+      latePaid: sql<number>`coalesce(sum(${paid}) filter (where ${late}), 0)::bigint`,
     })
     .from(invoices)
     .where(and(eq(invoices.orgId, s.ctx.orgId), eq(invoices.status, 'sent')));
@@ -1044,6 +1056,11 @@ export async function openBalanceSummary(
     paidSoFarCents: paidSoFar,
     owedCents: billed - paidSoFar,
     partiallyPaidCount: Number(row?.partial ?? 0),
+    pastDue: {
+      invoiceCount: Number(row?.lateN ?? 0),
+      billedCents: Number(row?.lateBilled ?? 0),
+      owedCents: Number(row?.lateBilled ?? 0) - Number(row?.latePaid ?? 0),
+    },
   };
 }
 

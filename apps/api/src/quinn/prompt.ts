@@ -48,6 +48,8 @@ Money owed and paid
 - payment_performance covers invoices paid in the window: average days from sent to paid, and how many were paid after the due date.
 - Invoice totals are what was billed. Money received is in payments: payments_received for a window, and paidSoFarUsd and balanceUsd on list_invoices.
 - "How much am I owed" is receivables_aging's stillOwedUsd, which takes partial payments off. Its buckets are invoice totals.
+- For past-due totals quote receivables_aging's pastDue: invoiceTotalUsd is billed, stillOwedUsd is after partial payments. balanceUsd on list_invoices already has payments taken off; never subtract them again. Money not yet due is receivables_aging's notYetDue.
+- Don't add up, subtract or net money figures yourself. Quote a total a tool returned, or leave the total out.
 - A short-paid invoice is a sent invoice where some money came in and a balance is left (paidSoFarUsd above 0, balanceUsd above 0).
 - Detention, lumper and other accessorials billed are in invoice_charges, by charge code.
 

@@ -22,6 +22,7 @@
 import {
   actionQueue,
   findDetentionCandidates,
+  paidSoFarByInvoice,
   getLoad,
   listDocuments,
   listHiddenNudgeIds,
@@ -91,21 +92,26 @@ async function uninvoicedAndOverdue(s: Scope): Promise<Nudge[]> {
   if (overdue.length > 0) {
     // Ordered by due date, so the last one is the most recently overdue.
     const newest = overdue[overdue.length - 1]!;
-    const total = overdue.reduce((sum, i) => sum + i.totalCents, 0);
+    // Still owed, not invoice totals: a partial payment comes off, so the
+    // figure here matches what Quinn says when the nudge is tapped.
+    const paid = await paidSoFarByInvoice(s, overdue.map((i) => i.invoiceId));
+    const total = overdue.reduce((sum, i) => sum + i.totalCents - (paid.get(i.invoiceId) ?? 0), 0);
     const one = overdue.length === 1;
     nudges.push({
       id: `overdue:${newest.invoiceId}`,
       type: 'overdue',
       title: one
         ? `Invoice ${newest.reference} is past due, ${money(total)}.`
-        : `${overdue.length} invoices are past due, ${money(total)} total.`,
+        : `${overdue.length} invoices are past due, ${money(total)} still owed.`,
       dollarsAtStake: dollars(total),
       action: {
         kind: 'ask',
-        label: one ? 'Draft a reminder' : 'Draft reminders',
+        // Questions Quinn can answer today. Drafting reminders arrives with
+        // the write skills in Phase 2 (QUINN_BUILD_PLAN.md 2.2).
+        label: 'Who to chase',
         question: one
-          ? `Draft a payment reminder to the broker for past-due invoice ${newest.reference}.`
-          : `Draft payment reminders to the brokers for my ${overdue.length} past-due invoices.`,
+          ? `Invoice ${newest.reference} is past due. Who owes it, how late is it, and how fast does that broker usually pay?`
+          : `Which of my ${overdue.length} past-due invoices should I chase first, and which brokers owe them?`,
       },
     });
   }
@@ -201,8 +207,8 @@ async function detention(s: Scope): Promise<Nudge[]> {
     dollarsAtStake: null,
     action: {
       kind: 'ask' as const,
-      label: 'Draft a notice',
-      question: `Draft a detention notice to the broker for load ${c.reference} at stop ${c.stopSeq} in ${c.city}, ${c.state}.`,
+      label: 'Check it',
+      question: `Load ${c.reference} is in detention at stop ${c.stopSeq} in ${c.city}, ${c.state}. How long has it been there, and who is the broker?`,
     },
   }));
 }

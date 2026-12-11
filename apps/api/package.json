@@ -13,7 +13,8 @@
     "quinn:answers": "node --experimental-strip-types src/quinn/eval/recompute-answers.ts",
     "usage-benchmark": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/usage-benchmark.ts",
     "quinn:cost-test": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/quinn-cost-test.ts",
-    "quinn:reset-demo": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/reset-quinn-demo.ts"
+    "quinn:reset-demo": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/reset-quinn-demo.ts",
+    "quinn:digest-preview": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/quinn-digest-preview.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

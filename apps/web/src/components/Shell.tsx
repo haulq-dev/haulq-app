@@ -19,6 +19,9 @@ import { Logo } from './Logo.tsx';
 import { PlansScreen } from './PlansScreen.tsx';
 import { ErrorNote } from './ui.tsx';
 
+/** The seeded Quinn demo org (`seed-quinn-sample.ts`). Its header says it is sample data. */
+const SAMPLE_ORG_SLUG = 'sample-trucking-co';
+
 /**
  * Grouped, not one flat list.
  *
@@ -410,6 +413,11 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className="field-label truncate text-mute">
               {session?.orgName ?? 'no carrier'}
             </span>
+            {currentOrg?.slug === SAMPLE_ORG_SLUG && (
+              <span className="field-label shrink-0 border border-line px-1.5 text-xs text-mute" title="This account is made-up sample data for demos.">
+                Sample data
+              </span>
+            )}
           </Link>
 
           {/* Wide screens: the links inline, grouped — see the module note
