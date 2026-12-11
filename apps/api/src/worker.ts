@@ -41,6 +41,8 @@ import pino from 'pino';
 import { loadEnv } from './env.ts';
 import { buildOutboxGroups } from './outbox/handlers.ts';
 import { startOutboxLoop } from './outbox/loop.ts';
+import { createQuinnModelClient } from './quinn/client.ts';
+import { startQuinnDigestLoop } from './quinn/digest-loop.ts';
 import { buildDocumentReader, buildMailer, buildModelReader, buildPushSender, buildStorage } from './runtime.ts';
 
 const env = loadEnv();
@@ -105,6 +107,10 @@ const loop = startOutboxLoop({
   log,
 });
 
+const digest = env.QUINN_DIGEST_ENABLED
+  ? startQuinnDigestLoop({ db, client: createQuinnModelClient(), mailer, webOrigin: env.WEB_ORIGIN, log })
+  : undefined;
+
 log.info(
   { intervalMs, store: storage.name, reader: reader.name },
   'haulq-worker ready',
@@ -131,8 +137,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     stopping = true;
     log.info({ signal }, 'stopping after the current pass');
 
-    void loop
-      .stop()
+    void Promise.all([loop.stop(), digest?.stop()])
       .then(() => closeDatabase(db))
       .then(() => process.exit(0))
       .catch((error: unknown) => {

@@ -64,6 +64,12 @@ class StubClient implements QuinnModelClient {
     this.#script.push(...steps);
   }
 
+  /** Drop anything a test queued and didn't use. */
+  reset() {
+    this.requests.length = 0;
+    this.#script = [];
+  }
+
   stream(params: QuinnStreamParams) {
     // Deep copy: the loop must not rely on us holding its live arrays.
     this.requests.push(structuredClone(params));
@@ -176,7 +182,7 @@ suite('quinn loop', () => {
   });
 
   beforeEach(async () => {
-    stub.requests.length = 0;
+    stub.reset();
     await newOrg(500);
   });
 
@@ -409,6 +415,69 @@ suite('quinn loop', () => {
       payload: { feedback: -1, note: 'wrong number' },
     });
     assert.equal(res.statusCode, 204);
+  });
+
+  // --- follow-up chips (1.7) ---------------------------------------------
+
+  const chips = (id: string, suggestions: string[]) => toolUse(id, 'suggest_followups', { suggestions });
+
+  it('followups: emits the event and ends without another model call', async () => {
+    stub.queue({ content: [text('One load.'), chips('tu_f', [' Which are unpaid? ', 'Rate per mile?', '', 'Deadhead?', 'Fourth?'])], stop: 'tool_use' });
+    const { events } = await ask({ question: 'How many loads?' });
+
+    assert.equal(stub.requests.length, 1);
+    assert.deepEqual(events.map((e) => e.type), ['conversation', 'text', 'followups', 'done']);
+    assert.deepEqual(last(events, 'followups')!.suggestions, ['Which are unpaid?', 'Rate per mile?', 'Deadhead?']);
+    assert.equal(last(events, 'done')!.stopReason, 'end_turn');
+    assert.deepEqual(await auditCreditLots(s), []);
+
+    // The stored tool_result closes the call, so the next question replays cleanly.
+    stub.queue({ content: [text('ok')], stop: 'end_turn' });
+    const next = await ask({ question: 'And?', conversationId: last(events, 'done')!.conversationId });
+    const replay = stub.requests[1]!.messages;
+    assert.deepEqual(replay.at(-2), {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: 'tu_f', content: 'Shown to the user.' }],
+    });
+    assert.equal(last(next.events, 'followups'), undefined, 'no event when the tool is not called');
+  });
+
+  it('followups: is offered strict on every route, and never forced', async () => {
+    for (const entryPoint of ['chat', 'draft', 'lookup', 'summary', 'dispatch', 'month_end_review']) {
+      stub.requests.length = 0;
+      await newOrg(500);
+      stub.queue({ content: [text('ok')], stop: 'end_turn' });
+      await ask({ question: 'Anything?', entryPoint });
+      const req = stub.requests[0]!;
+      const tool = (req.tools as Array<{ name: string; strict?: boolean }>).find((t) => t.name === 'suggest_followups');
+      assert.equal(tool?.strict, true, entryPoint);
+      assert.equal(req.tool_choice, undefined, entryPoint);
+    }
+  });
+
+  it('followups: a call with no answer text gets one more model call', async () => {
+    stub.queue(
+      { content: [chips('tu_1', ['A?'])], stop: 'tool_use' },
+      { content: [text('Here is the answer.')], stop: 'end_turn' },
+    );
+    const { events } = await ask({ question: 'Chips first' });
+    assert.equal(stub.requests.length, 2);
+    assert.deepEqual(events.map((e) => e.type), ['conversation', 'text', 'followups', 'done']);
+  });
+
+  it('followups: do not count against the tool round cap', async () => {
+    for (let i = 0; i < MAX_TOOL_ROUNDS; i++) {
+      const content = [toolUse(`tu_${i}`, 'receivables_aging', {}), ...(i === 0 ? [chips('tu_early', ['Early?'])] : [])];
+      stub.queue({ content, stop: 'tool_use', usage: { input: 100, output: 10 } });
+    }
+    stub.queue({ content: [text('Done.'), chips('tu_end', ['Last?'])], stop: 'tool_use', usage: { input: 100, output: 10 } });
+    const { events } = await ask({ question: 'Eight lookups' });
+
+    assert.equal(last(events, 'done')!.stopReason, 'end_turn');
+    assert.equal(events.filter((e) => e.type === 'followups').length, 1);
+    assert.deepEqual(last(events, 'followups')!.suggestions, ['Last?']);
+    assert.ok(!events.some((e) => e.type === 'tool_status' && e.tool === 'suggest_followups'));
+    assert.deepEqual(await auditCreditLots(s), []);
   });
 
   it('is for office roles only', async () => {

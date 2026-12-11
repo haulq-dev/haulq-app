@@ -428,6 +428,15 @@ const EnvSchema = z.object({
     .transform((v) => v === 'true'),
   /** Most credits one org can spend in a UTC day. A safety cap, not a price. */
   QUINN_DAILY_CREDITS_PER_ORG: z.coerce.number().int().min(1).default(1000),
+  /**
+   * The weekly "What Quinn noticed" email (`quinn/digest.ts`). Off by default.
+   * One model call per paying carrier per week, at our cost. Needs
+   * `ANTHROPIC_API_KEY` and `POSTMARK_SERVER_TOKEN` to do anything real.
+   */
+  QUINN_DIGEST_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
