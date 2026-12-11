@@ -10,6 +10,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useOrgs, useSession } from '../components/AuthGate.tsx';
+import { QuinnAnswer } from '../components/QuinnAnswer.tsx';
 import { ErrorNote, useDocumentTitle } from '../components/ui.tsx';
 import { request } from '../lib/api.ts';
 import { askQuinnStream, QUINN_BALANCE_KEY, useQuinnBalance, type QuinnBalance, type QuinnEvent } from '../lib/quinn.ts';
@@ -284,7 +285,7 @@ export function QuinnScreen() {
           return (
             <li key={turn.key} className="space-y-2">
               <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap bg-brand-50 px-4 py-2">{turn.question}</p>
-              {turn.answer && <p className="whitespace-pre-wrap">{turn.answer}</p>}
+              {turn.answer && <QuinnAnswer text={turn.answer} />}
               {turn.pending && status && <p className="text-sm text-slate">{status}</p>}
               {turn.error && (
                 <p className="text-sm text-bad" role="alert">
