@@ -412,6 +412,18 @@ const EnvSchema = z.object({
    * A token from one environment is rejected by the other.
    */
   APNS_ENV: z.enum(['sandbox', 'production']).default('production'),
+
+  /**
+   * Quinn, the AI assistant (QUINN_BUILD_PLAN.md). Off by default: with it
+   * off, `/v1/quinn/*` is not registered and the hold sweeper doesn't run.
+   * Needs `ANTHROPIC_API_KEY` (or an `ant auth login` profile) when on.
+   */
+  QUINN_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** Most credits one org can spend in a UTC day. A safety cap, not a price. */
+  QUINN_DAILY_CREDITS_PER_ORG: z.coerce.number().int().min(1).default(1000),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

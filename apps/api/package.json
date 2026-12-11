@@ -14,6 +14,7 @@
     "usage-benchmark": "node --env-file-if-exists=../../.env --experimental-strip-types src/scripts/usage-benchmark.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@clerk/backend": "^3.16.6",
     "@fastify/cors": "^10.0.1",
     "@fastify/helmet": "^13.0.0",
