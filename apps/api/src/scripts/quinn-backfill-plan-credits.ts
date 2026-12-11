@@ -64,7 +64,16 @@ async function main() {
         noSubscription.push(label);
         continue;
       }
-      const invoice = await latestPlanInvoice(billing.client, org.stripeSubscriptionId);
+      let invoice: Stripe.Invoice | undefined;
+      try {
+        invoice = await latestPlanInvoice(billing.client, org.stripeSubscriptionId);
+      } catch (err) {
+        // A subscription this Stripe account doesn't know, such as a test-mode
+        // id left on an org from before the live keys: list it, carry on.
+        if ((err as { code?: string }).code !== 'resource_missing') throw err;
+        skipped.push(`${label}: subscription ${org.stripeSubscriptionId} not found in this Stripe account`);
+        continue;
+      }
       if (!invoice) {
         skipped.push(`${label}: no paid plan invoice found`);
         continue;
