@@ -72,3 +72,11 @@ A skill is one file, `skills/<name>.ts`, that default-exports `defineSkill({ nam
 | `auditCreditLots(s)` returns the lots whose remaining credits don't match their ledger rows (an empty list means the books balance) | tests, a future admin check |
 
 `credit_ledger` is append-only (trigger in `sql/post/0900`). Refunds, expiries and chargebacks are new rows with signed amounts. 1.4 will need a small `expireLot` / `revokeLot` that appends a negative row and lowers `remaining` in the same transaction, the way `settleHold` does.
+
+## Nudges (1.6)
+
+nudges.ts builds suggestions from rules, with no model call and no credit check. Its header lists the id format and the actions. Dismiss and snooze are stored per user in quinn_nudge_dismissals.
+
+Routes: GET /v1/quinn/nudges, POST /v1/quinn/nudges/:id/dismiss and /snooze.
+
+Web: components/QuinnNudges.tsx. A question action links to /quinn?q=...; the Quinn screen should prefill the input with q and not send it, because sending costs credits.

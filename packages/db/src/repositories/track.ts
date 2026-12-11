@@ -1209,7 +1209,11 @@ export interface DetentionCandidate {
  * they can't get past the paywall to act on an alert, and a trial account
  * someone set up and abandoned shouldn't start emailing its members.
  */
-export async function findDetentionCandidates(db: Database): Promise<DetentionCandidate[]> {
+export async function findDetentionCandidates(
+  db: Database,
+  /** One carrier only, for Quinn's nudges. The alert loop passes nothing. */
+  only?: { orgId: string },
+): Promise<DetentionCandidate[]> {
   const rows = await db
     .select({
       orgId: loads.orgId,
@@ -1229,6 +1233,7 @@ export async function findDetentionCandidates(db: Database): Promise<DetentionCa
     .where(
       and(
         eq(orgs.status, 'active'),
+        only ? eq(loads.orgId, only.orgId) : undefined,
         isNotNull(loadStops.arrivedAt),
         isNull(loadStops.departedAt),
         isNull(loads.deletedAt),

@@ -9,6 +9,9 @@
  *   GET  /v1/quinn/balance                  the balance chip
  *   GET  /v1/quinn/conversations/:id        a conversation's visible history
  *   POST /v1/quinn/messages/:id/feedback    thumbs up / down on an answer
+ *   GET  /v1/quinn/nudges                   up to 3 suggestions; free (1.6)
+ *   POST /v1/quinn/nudges/:id/dismiss       hide one for this person
+ *   POST /v1/quinn/nudges/:id/snooze        hide one for 3 days
  *
  * The POST validates, authenticates and checks the conversation before the
  * stream opens, so those failures are ordinary JSON errors. Once the stream
@@ -19,6 +22,7 @@ import {
   creditBalance,
   getOrg,
   getQuinnConversation,
+  hideNudge,
   listQuinnMessages,
   setQuinnMessageFeedback,
 } from '@haulq/db';
@@ -28,6 +32,7 @@ import { z } from 'zod';
 import { HttpError, requireRole, requireScope } from '../plugins/request-context.ts';
 import { sseFrame, type QuinnEvent } from '../quinn/events.ts';
 import { askQuinn, ConversationNotFoundError } from '../quinn/loop.ts';
+import { nudgesFor, SNOOZE_DAYS } from '../quinn/nudges.ts';
 import { ENTRY_POINTS } from '../quinn/router.ts';
 import type { Plan, Role } from '../quinn/skills/types.ts';
 
@@ -38,6 +43,8 @@ const AskSchema = z.object({
 });
 
 const IdParams = z.object({ id: z.string().uuid() });
+
+const NudgeParams = z.object({ id: z.string().regex(/^[a-z_]+:[0-9a-f-]{36}$/) });
 
 const FeedbackSchema = z.object({
   feedback: z.union([z.literal(1), z.literal(-1), z.null()]),
@@ -198,4 +205,26 @@ export async function quinnRoutes(app: FastifyInstance) {
       return reply.code(204).send();
     },
   );
+
+  // Nudges are rules, not a model (quinn/nudges.ts): no credit check, no charge.
+  server.get(
+    '/v1/quinn/nudges',
+    { schema: { tags: ['Quinn'], summary: "Quinn's suggestions for this person. Free." } },
+    async (request) => {
+      const { s, actor } = await quinnCaller(request);
+      return { items: await nudgesFor(s, actor.id) };
+    },
+  );
+
+  for (const [verb, snoozeDays] of [['dismiss', null], ['snooze', SNOOZE_DAYS]] as const) {
+    server.post(
+      `/v1/quinn/nudges/:id/${verb}`,
+      { schema: { tags: ['Quinn'], summary: `${verb} a suggestion for this person`, params: NudgeParams } },
+      async (request, reply) => {
+        const { s, actor } = await quinnCaller(request);
+        await hideNudge(s, { userId: actor.id, nudgeId: request.params.id, snoozeDays });
+        return reply.code(204).send();
+      },
+    );
+  }
 }

@@ -522,3 +522,44 @@ export async function paymentPerformance(
     periodDays: days,
   };
 }
+
+export interface BrokerPaymentSpeed {
+  brokerId: string;
+  brokerName: string;
+  paidInvoiceCount: number;
+  avgDaysToPayment: number;
+  /** Sent and not yet paid, whether or not it is due. */
+  openInvoiceCents: number;
+}
+
+/**
+ * `paymentPerformance`'s "days from sent to paid", split by broker, plus what
+ * each still owes. Brokers with nothing paid in the window are left out.
+ */
+export async function paymentSpeedByBroker(s: Scope, q: InsightsWindow = {}): Promise<BrokerPaymentSpeed[]> {
+  const since = sql`now() - ${`${q.days ?? 90} days`}::interval`;
+  const paid = sql`${invoices.status} = 'paid' and ${invoices.paidAt} >= ${since}`;
+  const rows = await s.db
+    .select({
+      brokerId: brokers.id,
+      brokerName: brokers.name,
+      paidCount: sql<number>`count(*) filter (where ${paid})::int`,
+      avgDays: sql<string | null>`avg(extract(epoch from (${invoices.paidAt} - ${invoices.sentAt})) / 86400) filter (where ${paid})`,
+      openCents: sql<number>`coalesce(sum(${invoices.totalAmount}) filter (where ${invoices.status} = 'sent'), 0)::bigint`,
+    })
+    .from(invoices)
+    .innerJoin(loads, eq(invoices.loadId, loads.id))
+    .innerJoin(brokers, eq(loads.brokerId, brokers.id))
+    .where(eq(invoices.orgId, s.ctx.orgId))
+    .groupBy(brokers.id, brokers.name);
+
+  return rows
+    .filter((r) => r.avgDays != null)
+    .map((r) => ({
+      brokerId: r.brokerId,
+      brokerName: r.brokerName,
+      paidInvoiceCount: Number(r.paidCount),
+      avgDaysToPayment: Number(r.avgDays),
+      openInvoiceCents: Number(r.openCents),
+    }));
+}
