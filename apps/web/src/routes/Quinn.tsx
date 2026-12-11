@@ -11,6 +11,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useOrgs, useSession } from '../components/AuthGate.tsx';
 import { QuinnAnswer } from '../components/QuinnAnswer.tsx';
+import { QuinnCard, type QuinnCardData } from '../components/QuinnCard.tsx';
 import { ErrorNote, useDocumentTitle } from '../components/ui.tsx';
 import { request } from '../lib/api.ts';
 import { askQuinnStream, QUINN_BALANCE_KEY, useQuinnBalance, type QuinnBalance, type QuinnEvent } from '../lib/quinn.ts';
@@ -43,6 +44,8 @@ interface Turn {
   feedback: 1 | -1 | null;
   error: string | null;
   followups: string[];
+  /** Dashboard panels from reporting skills, one per skill, latest wins. */
+  cards: QuinnCardData[];
 }
 
 function newTurn(key: number, question: string): Turn {
@@ -58,6 +61,7 @@ function newTurn(key: number, question: string): Turn {
     feedback: null,
     error: null,
     followups: [],
+    cards: [],
   };
 }
 
@@ -80,6 +84,10 @@ function applyEvent(turn: Turn, event: QuinnEvent): Turn {
         credits: event.credits,
         creditsLeft: event.creditsAvailable,
       };
+    case 'card':
+      return event.card && typeof event.card === 'object'
+        ? { ...turn, cards: [...turn.cards.filter((c) => c.source !== event.card.source), event.card] }
+        : turn;
     case 'followups':
       return { ...turn, followups: Array.isArray(event.suggestions) ? event.suggestions.slice(0, 3) : [] };
     case 'error':
@@ -285,6 +293,9 @@ export function QuinnScreen() {
           return (
             <li key={turn.key} className="space-y-2">
               <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap bg-brand-50 px-4 py-2">{turn.question}</p>
+              {turn.cards.map((card) => (
+                <QuinnCard key={card.source} card={card} />
+              ))}
               {turn.answer && <QuinnAnswer text={turn.answer} />}
               {turn.pending && status && <p className="text-sm text-slate">{status}</p>}
               {turn.error && (

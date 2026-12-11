@@ -46,6 +46,7 @@ import {
   withTransaction,
   type Scope,
 } from '@haulq/db';
+import { cardFor } from './cards.ts';
 import type { QuinnModelClient, QuinnStreamParams } from './client.ts';
 import type { QuinnEvent } from './events.ts';
 import { FollowupsFilter } from './followups.ts';
@@ -349,6 +350,8 @@ async function runTool(
     call.input,
   );
   emit({ type: 'tool_status', toolUseId: call.id, tool: call.name, label, state: result.ok ? 'done' : 'error' });
+  const card = result.ok ? cardFor(call.name, result.output) : null;
+  if (card) emit({ type: 'card', toolUseId: call.id, card });
   return result.ok
     ? { type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(result.output) }
     : { type: 'tool_result', tool_use_id: call.id, content: result.message, is_error: true };

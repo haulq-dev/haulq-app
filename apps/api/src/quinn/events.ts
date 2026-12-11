@@ -14,6 +14,10 @@
  *   tool_status   around each skill call. `{ toolUseId, tool, label, state }`,
  *                 state 'running' then 'done' or 'error'. `label` is
  *                 user-facing ("Checking invoices…").
+ *   card          after a reporting skill succeeds. `{ toolUseId, card }`: a
+ *                 dashboard panel built in code from the skill's output
+ *                 (cards.ts). Draw it above the answer; a later card with the
+ *                 same `card.source` replaces the earlier one.
  *   followups     at most once, just before `done`. `{ suggestions }`: up to
  *                 three next questions, shown as chips. Often absent.
  *   done          once, last, on success. `{ messageId, conversationId,
@@ -32,6 +36,8 @@
  * 1.5's web UI and 2.1's iPhone client read these; change them additively.
  */
 
+import type { QuinnCard } from './cards.ts';
+
 export type QuinnEvent =
   | { type: 'conversation'; conversationId: string; questionId: string; model: string; entryPoint: string }
   | { type: 'text'; delta: string }
@@ -42,6 +48,7 @@ export type QuinnEvent =
       label: string;
       state: 'running' | 'done' | 'error';
     }
+  | { type: 'card'; toolUseId: string; card: QuinnCard }
   | { type: 'followups'; suggestions: string[] }
   | {
       type: 'done';

@@ -33,6 +33,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { HttpError, requireRole, requireScope } from '../plugins/request-context.ts';
 import { sseFrame, type QuinnEvent } from '../quinn/events.ts';
+import { cardFor, type QuinnCard } from '../quinn/cards.ts';
 import { stripFollowups } from '../quinn/followups.ts';
 import { askQuinn, ConversationNotFoundError } from '../quinn/loop.ts';
 import { nudgesFor, SNOOZE_DAYS } from '../quinn/nudges.ts';
@@ -184,20 +185,42 @@ export async function quinnRoutes(app: FastifyInstance) {
         throw new HttpError(404, 'not_found', 'That Quinn conversation is not in this account.');
       }
       const rows = await listQuinnMessages(s, conv.id);
-      // One entry per question: the question text, and the answer text from
-      // every model call joined (tool rounds in between are hidden).
-      const byQuestion = new Map<string, { question: string; answer: string; messageId: string | null; credits: number | null; feedback: number | null; createdAt: string }>();
+      // One entry per question: the question text, the answer text from
+      // every model call joined (tool rounds in between are hidden), and the
+      // answer cards rebuilt from the stored tool results, as streamed.
+      type Turn = { question: string; answer: string; cards: QuinnCard[]; messageId: string | null; credits: number | null; feedback: number | null; createdAt: string };
+      const byQuestion = new Map<string, Turn>();
+      const toolNames = new Map<string, string>();
       for (const r of rows) {
         let q = byQuestion.get(r.questionId);
         if (!q) {
           // The first row of a question is the user turn: [context, question].
           const blocks = Array.isArray(r.content) ? (r.content as Array<{ text?: string }>) : [];
-          q = { question: blocks[blocks.length - 1]?.text ?? '', answer: '', messageId: null, credits: null, feedback: null, createdAt: r.createdAt.toISOString() };
+          q = { question: blocks[blocks.length - 1]?.text ?? '', answer: '', cards: [], messageId: null, credits: null, feedback: null, createdAt: r.createdAt.toISOString() };
           byQuestion.set(r.questionId, q);
           continue;
         }
+        const blocks = Array.isArray(r.content) ? (r.content as Array<Record<string, unknown>>) : [];
+        if (r.role === 'user') {
+          for (const b of blocks) {
+            if (b['type'] !== 'tool_result' || b['is_error'] || typeof b['content'] !== 'string') continue;
+            const name = toolNames.get(String(b['tool_use_id']));
+            let output: unknown;
+            try {
+              output = JSON.parse(b['content']);
+            } catch {
+              continue;
+            }
+            const card = name ? cardFor(name, output) : null;
+            if (card) q.cards = [...q.cards.filter((c) => c.source !== card.source), card];
+          }
+          continue;
+        }
         if (r.role === 'assistant') {
-          q.answer += stripFollowups(visibleText(r.content));
+          for (const b of blocks) if (b['type'] === 'tool_use') toolNames.set(String(b['id']), String(b['name']));
+          const text = stripFollowups(visibleText(r.content));
+          // The same gap the live stream puts between model calls.
+          if (text) q.answer += (q.answer ? '\n\n' : '') + text;
           q.messageId = r.id;
           q.credits = r.credits;
           q.feedback = r.feedback;

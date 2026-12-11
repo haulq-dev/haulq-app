@@ -6,6 +6,7 @@
 import { isOfficeRole } from '@haulq/client';
 import { useQuery } from '@tanstack/react-query';
 import { ApiRequestError, authedFetch, request } from './api.ts';
+import type { QuinnCardData } from '../components/QuinnCard.tsx';
 
 export interface QuinnBalance {
   available: number;
@@ -35,6 +36,7 @@ export type QuinnEvent =
   | { type: 'text'; delta: string }
   | { type: 'tool_status'; toolUseId: string; label: string; state: 'running' | 'done' | 'error' }
   | { type: 'done'; messageId: string; credits: number; creditsAvailable: number }
+  | { type: 'card'; toolUseId: string; card: QuinnCardData }
   | { type: 'followups'; suggestions: string[] }
   | { type: 'error'; code: 'insufficient_credits' | 'daily_limit' | 'quinn_unavailable'; explanation: string };
 

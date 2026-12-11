@@ -459,6 +459,27 @@ suite('quinn loop', () => {
     assert.equal(shown, 'Checking.\n\nDone.', 'text from two calls is not run together');
   });
 
+  it('cards: a reporting skill streams a card, a plain lookup does not, and history rebuilds it', async () => {
+    stub.queue(
+      { content: [toolUse('tu_1', 'receivables_aging', {}), toolUse('tu_2', 'list_loads', { status: null, search: null, limit: 5, cursor: null })], stop: 'tool_use' },
+      { content: [text('Here is what you are owed.')], stop: 'end_turn' },
+    );
+    const { events } = await ask({ question: 'Who owes me?' });
+    const cards = events.filter((e) => e.type === 'card');
+    assert.equal(cards.length, 1, 'list_loads has no card');
+    const card = (cards[0] as Extract<QuinnEvent, { type: 'card' }>).card;
+    assert.equal(card.source, 'receivables_aging');
+    assert.deepEqual(card.stats.map((st) => st.label), ['Past due', 'Not yet due', 'Total still owed']);
+    assert.equal(card.bars?.rows.length, 5);
+    const cardAt = events.findIndex((e) => e.type === 'card');
+    assert.ok(cardAt < events.findIndex((e) => e.type === 'text'), 'the card arrives before the answer text');
+
+    const conv = await app.inject({ method: 'GET', url: `/v1/quinn/conversations/${last(events, 'done')!.conversationId}`, headers: headers() });
+    const turn = conv.json().turns[0];
+    assert.deepEqual(turn.cards, [card], 'reopened, the same card');
+    assert.equal(turn.answer, 'Here is what you are owed.');
+  });
+
   it('is for office roles only', async () => {
     await setTestMembershipRole(app.db, { orgId, userId, role: 'driver' });
     const { res } = await ask({ question: 'Hi' }, 'driver');
