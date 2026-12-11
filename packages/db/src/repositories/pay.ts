@@ -937,3 +937,152 @@ export async function listPayments(s: Scope, invoiceId: string): Promise<Payment
     .where(and(eq(payments.orgId, s.ctx.orgId), eq(payments.invoiceId, invoiceId)))
     .orderBy(asc(payments.receivedAt));
 }
+
+// ---------------------------------------------------------------------------
+// Reads for Quinn (QUINN_BUILD_PLAN.md 1.8): money actually received
+// ---------------------------------------------------------------------------
+//
+// Invoice totals alone hide partial payments and short-pays. These read the
+// `payments` rows, so "how much did I get paid" and "what is still owed" are
+// the money that moved, not the amounts billed.
+
+/** Payments recorded against each invoice, in minor units. Invoices with none are absent. */
+export async function paidSoFarByInvoice(s: Scope, invoiceIds: string[]): Promise<Map<string, number>> {
+  if (invoiceIds.length === 0) return new Map();
+  const rows = await s.db
+    .select({
+      invoiceId: payments.invoiceId,
+      cents: sql<number>`coalesce(sum(${payments.paymentAmount}), 0)::bigint`,
+    })
+    .from(payments)
+    .where(and(eq(payments.orgId, s.ctx.orgId), inArray(payments.invoiceId, invoiceIds)))
+    .groupBy(payments.invoiceId);
+  return new Map(rows.map((r) => [r.invoiceId, Number(r.cents)]));
+}
+
+/** The load reference and broker name behind each load id, for labelling invoices. */
+export async function loadLabels(
+  s: Scope,
+  loadIds: string[],
+): Promise<Map<string, { reference: number; brokerName: string | null }>> {
+  if (loadIds.length === 0) return new Map();
+  const rows = await s.db
+    .select({ id: loads.id, reference: loads.reference, brokerName: brokers.name })
+    .from(loads)
+    .leftJoin(brokers, eq(brokers.id, loads.brokerId))
+    .where(and(eq(loads.orgId, s.ctx.orgId), inArray(loads.id, loadIds)));
+  return new Map(rows.map((r) => [r.id, { reference: Number(r.reference), brokerName: r.brokerName }]));
+}
+
+export interface PaymentReceived {
+  receivedAt: Date;
+  amountCents: number;
+  source: string;
+  invoiceReference: number;
+  invoiceTotalCents: number;
+  loadReference: number | null;
+  brokerName: string | null;
+}
+
+/** Payments received in `[from, to)`, newest first. */
+export async function paymentsReceived(s: Scope, w: { from: Date; to: Date }): Promise<PaymentReceived[]> {
+  const rows = await s.db
+    .select({
+      receivedAt: payments.receivedAt,
+      amountCents: payments.paymentAmount,
+      source: payments.source,
+      invoiceReference: invoices.reference,
+      invoiceTotalCents: invoices.totalAmount,
+      loadReference: loads.reference,
+      brokerName: brokers.name,
+    })
+    .from(payments)
+    .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
+    .leftJoin(loads, eq(loads.id, invoices.loadId))
+    .leftJoin(brokers, eq(brokers.id, loads.brokerId))
+    .where(
+      and(
+        eq(payments.orgId, s.ctx.orgId),
+        sql`${payments.receivedAt} >= ${w.from.toISOString()}::timestamptz`,
+        sql`${payments.receivedAt} < ${w.to.toISOString()}::timestamptz`,
+      ),
+    )
+    .orderBy(desc(payments.receivedAt));
+  return rows.map((r) => ({
+    receivedAt: r.receivedAt,
+    amountCents: Number(r.amountCents),
+    source: String(r.source),
+    invoiceReference: Number(r.invoiceReference),
+    invoiceTotalCents: Number(r.invoiceTotalCents),
+    loadReference: r.loadReference === null ? null : Number(r.loadReference),
+    brokerName: r.brokerName,
+  }));
+}
+
+/**
+ * Sent invoices: billed, paid so far, and still owed. "Still owed" is what a
+ * carrier means by receivables; `receivablesAging` buckets the billed totals.
+ */
+export async function openBalanceSummary(
+  s: Scope,
+): Promise<{ invoiceCount: number; billedCents: number; paidSoFarCents: number; owedCents: number; partiallyPaidCount: number }> {
+  const paid = sql<number>`coalesce((select sum(p.payment_amount) from payments p where p.invoice_id = invoices.id), 0)`;
+  const [row] = await s.db
+    .select({
+      n: sql<number>`count(*)::int`,
+      billed: sql<number>`coalesce(sum(${invoices.totalAmount}), 0)::bigint`,
+      paid: sql<number>`coalesce(sum(${paid}), 0)::bigint`,
+      partial: sql<number>`count(*) filter (where ${paid} > 0)::int`,
+    })
+    .from(invoices)
+    .where(and(eq(invoices.orgId, s.ctx.orgId), eq(invoices.status, 'sent')));
+  const billed = Number(row?.billed ?? 0);
+  const paidSoFar = Number(row?.paid ?? 0);
+  return {
+    invoiceCount: Number(row?.n ?? 0),
+    billedCents: billed,
+    paidSoFarCents: paidSoFar,
+    owedCents: billed - paidSoFar,
+    partiallyPaidCount: Number(row?.partial ?? 0),
+  };
+}
+
+/**
+ * Invoice line items by code (detention, lumper, layover...) on invoices
+ * created in `[from, to)`, void ones left out. One row per code.
+ */
+export async function lineItemTotals(
+  s: Scope,
+  w: { from: Date; to: Date },
+): Promise<Array<{ code: string; totalCents: number; invoiceCount: number; loadReferences: number[] }>> {
+  const rows = await s.db
+    .select({ lineItems: invoices.lineItems, loadReference: loads.reference })
+    .from(invoices)
+    .leftJoin(loads, eq(loads.id, invoices.loadId))
+    .where(
+      and(
+        eq(invoices.orgId, s.ctx.orgId),
+        sql`${invoices.status} <> 'void'`,
+        sql`${invoices.createdAt} >= ${w.from.toISOString()}::timestamptz`,
+        sql`${invoices.createdAt} < ${w.to.toISOString()}::timestamptz`,
+      ),
+    );
+  const acc = new Map<string, { totalCents: number; invoiceCount: number; loadReferences: number[] }>();
+  for (const r of rows) {
+    const seen = new Set<string>();
+    for (const item of (r.lineItems ?? []) as Array<{ code?: string; amountCents?: number }>) {
+      const code = String(item.code ?? 'other').toLowerCase();
+      const a = acc.get(code) ?? { totalCents: 0, invoiceCount: 0, loadReferences: [] };
+      a.totalCents += Number(item.amountCents ?? 0);
+      if (!seen.has(code)) {
+        seen.add(code);
+        a.invoiceCount += 1;
+        if (r.loadReference !== null) a.loadReferences.push(Number(r.loadReference));
+      }
+      acc.set(code, a);
+    }
+  }
+  return [...acc.entries()]
+    .map(([code, a]) => ({ code, ...a, loadReferences: a.loadReferences.sort((x, y) => x - y) }))
+    .sort((a, b) => b.totalCents - a.totalCents);
+}

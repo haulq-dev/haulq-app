@@ -1,47 +1,80 @@
 /**
  * Follow-up chips. QUINN_BUILD_PLAN.md, "Follow-up chips (1.7)".
  *
- * `suggest_followups` is a client tool offered on every route. It reads and
- * changes nothing: the loop turns its input into a `followups` SSE event and
- * answers it with a short `tool_result`.
+ * Quinn ends its answer with one line:
  *
- * It lives beside the skill registry rather than in it. A skill is a data
- * lookup with a status line and a round against the 8-round cap; this is
- * neither. `tool_choice` is never forced (a 400 on Sonnet 5.5 and Opus 5.5):
- * the system prompt asks, and when the model doesn't call it, no chips show.
+ *   ⟦next⟧ Which invoices are past due? | How fast does Bluestem pay?
+ *
+ * The loop never streams that line to the user. `FollowupsFilter` holds back
+ * just enough text to spot the marker, sends everything before it, and turns
+ * what follows into the `followups` SSE event.
+ *
+ * Why not a tool call (the first version): on Claude Sonnet 5.5 and Opus 5.5,
+ * text written before a tool call in the same response can come back as an
+ * empty progress-update `thinking` block. An answer followed by `suggest_followups`
+ * therefore reached the user as nothing at all. Found by the 1.8 cost test;
+ * the stubbed tests could not see it. A marker line costs no extra call or
+ * round, and works the same on every model.
  */
 
-import type Anthropic from '@anthropic-ai/sdk';
-
-export const FOLLOWUPS_TOOL_NAME = 'suggest_followups';
+export const FOLLOWUPS_MARKER = '⟦next⟧';
 export const MAX_FOLLOWUPS = 3;
-export const FOLLOWUPS_RESULT = 'Shown to the user.';
 
-export const FOLLOWUPS_TOOL: Anthropic.Beta.BetaTool = {
-  name: FOLLOWUPS_TOOL_NAME,
-  description:
-    'Show the user up to three short follow-up questions as tappable buttons. ' +
-    'Call it once, at the end of your answer, after the answer is written.',
-  strict: true,
-  // Strict schemas can't cap an array's length, so `followupsFrom` does.
-  input_schema: {
-    type: 'object',
-    properties: {
-      suggestions: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'Up to three short questions, in the words the user would type.',
-      },
-    },
-    required: ['suggestions'],
-    additionalProperties: false,
-  },
-};
+/** The usable questions after the marker: trimmed, non-empty, unique, at most three. */
+export function parseFollowups(tail: string): string[] {
+  const clean = tail
+    .split('|')
+    .map((x) => x.replace(/\s+/g, ' ').trim())
+    .filter((x) => x.length > 0 && x.length <= 120);
+  return [...new Set(clean)].slice(0, MAX_FOLLOWUPS);
+}
 
-/** The usable questions in one tool call's input: trimmed, non-empty, unique, at most three. */
-export function followupsFrom(input: unknown): string[] {
-  const raw = (input as { suggestions?: unknown } | null)?.suggestions;
-  if (!Array.isArray(raw)) return [];
-  const clean = raw.filter((x): x is string => typeof x === 'string').map((x) => x.trim());
-  return [...new Set(clean.filter(Boolean))].slice(0, MAX_FOLLOWUPS);
+/** Answer text with the follow-ups line removed, for showing a stored answer again. */
+export function stripFollowups(text: string): string {
+  const i = text.indexOf(FOLLOWUPS_MARKER);
+  return (i < 0 ? text : text.slice(0, i)).trimEnd();
+}
+
+/**
+ * Passes streamed text through, minus the follow-ups line. `push` returns the
+ * text that is safe to show now; `finish` returns whatever was held back and
+ * the follow-ups found.
+ */
+export class FollowupsFilter {
+  #held = '';
+  #tail: string | null = null;
+
+  push(delta: string): string {
+    if (this.#tail !== null) {
+      this.#tail += delta;
+      return '';
+    }
+    const text = this.#held + delta;
+    const at = text.indexOf(FOLLOWUPS_MARKER);
+    if (at >= 0) {
+      this.#tail = text.slice(at + FOLLOWUPS_MARKER.length);
+      this.#held = '';
+      return text.slice(0, at).trimEnd();
+    }
+    // Hold back a suffix that could be the start of the marker.
+    let keep = 0;
+    for (let n = Math.min(FOLLOWUPS_MARKER.length - 1, text.length); n > 0; n--) {
+      if (FOLLOWUPS_MARKER.startsWith(text.slice(-n))) {
+        keep = n;
+        break;
+      }
+    }
+    // Also hold the whitespace before it: a marker line is preceded by a
+    // newline the user shouldn't see either.
+    let cut = text.length - keep;
+    while (cut > 0 && /\s/.test(text[cut - 1]!)) cut--;
+    this.#held = text.slice(cut);
+    return text.slice(0, cut);
+  }
+
+  finish(): { text: string; followups: string[] } {
+    const text = this.#held;
+    this.#held = '';
+    return { text, followups: this.#tail === null ? [] : parseFollowups(this.#tail) };
+  }
 }

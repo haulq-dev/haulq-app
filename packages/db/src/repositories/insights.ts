@@ -52,19 +52,40 @@ const MEASURABLE = sql`${REVENUE} is not null and ${LOADED} > 0 and ${DEADHEAD} 
 export interface InsightsWindow {
   /** Days back from now. Default 90 — the import's own horizon. */
   days?: number | undefined;
+  /**
+   * A fixed range instead of `days`: `from` inclusive, `to` exclusive (default
+   * now). How a calendar month ("last month") is asked for.
+   */
+  from?: Date | undefined;
+  to?: Date | undefined;
 }
 
-function since(days: number) {
-  return sql`${loads.deliveredAt} >= now() - ${`${days} days`}::interval`;
+/** `col` inside the window: the fixed range when given, else the last `days`. */
+function inWindow(col: unknown, w: InsightsWindow) {
+  if (w.from) {
+    const to = (w.to ?? new Date()).toISOString();
+    return sql`${col} >= ${w.from.toISOString()}::timestamptz and ${col} < ${to}::timestamptz`;
+  }
+  return sql`${col} >= now() - ${`${w.days ?? 90} days`}::interval`;
+}
+
+/** Whole days the window spans. */
+export function windowDays(w: InsightsWindow): number {
+  if (!w.from) return w.days ?? 90;
+  return Math.round(((w.to ?? new Date()).getTime() - w.from.getTime()) / 86_400_000);
+}
+
+function since(w: InsightsWindow) {
+  return inWindow(loads.deliveredAt, w);
 }
 
 /** Loads that count: delivered onward, not cancelled, not soft-deleted. */
-function counted(s: Scope, days: number) {
+function counted(s: Scope, w: InsightsWindow) {
   return and(
     eq(loads.orgId, s.ctx.orgId),
     isNull(loads.deletedAt),
     sql`${loads.status} in ('delivered','invoiced','paid')`,
-    since(days),
+    since(w),
   );
 }
 
@@ -90,7 +111,7 @@ export async function insightsSummary(
   s: Scope,
   q: InsightsWindow = {},
 ): Promise<InsightsSummary> {
-  const days = q.days ?? 90;
+  const days = windowDays(q);
 
   const [row] = await s.db
     .select({
@@ -106,7 +127,7 @@ export async function insightsSummary(
       measurableLoaded: sql<number>`coalesce(sum(${LOADED}) filter (where ${MEASURABLE}), 0)::int`,
     })
     .from(loads)
-    .where(counted(s, days));
+    .where(counted(s, q));
 
   // Operating facts live on `carrier_profiles`, not on `orgs` — ADR-0002 split
   // them so a broker tenant, which has no MC number and no cost per mile, does
@@ -282,7 +303,7 @@ export interface BreakdownRow {
  */
 async function breakdown(
   s: Scope,
-  days: number,
+  w: InsightsWindow,
   groupExpr: ReturnType<typeof sql>,
   labelExpr: ReturnType<typeof sql>,
   limit: number,
@@ -299,7 +320,7 @@ async function breakdown(
       actualCount: sql<number>`count(*) filter (where ${loads.actualRevenueAmount} is not null)::int`,
     })
     .from(loads)
-    .where(counted(s, days))
+    .where(counted(s, w))
     .groupBy(groupExpr, labelExpr)
     .orderBy(sql`coalesce(sum(${REVENUE}), 0) desc`)
     .limit(limit);
@@ -325,7 +346,7 @@ async function breakdown(
 export async function revenueByBroker(s: Scope, q: InsightsWindow & { limit?: number } = {}) {
   return breakdown(
     s,
-    q.days ?? 90,
+    q,
     sql`coalesce(${loads.brokerId}::text, 'none')`,
     // `loads.broker_id` is literal SQL text, not `${loads.brokerId}` — same
     // reasoning `loadMargin` documents above: with a single-table
@@ -356,13 +377,13 @@ export async function revenueByLane(s: Scope, q: InsightsWindow & { limit?: numb
   const dest = sql`(select st.state from load_stops st where st.load_id = loads.id and st.type = 'delivery' order by st.seq desc limit 1)`;
   const lane = sql`coalesce(${origin}, '??') || ' → ' || coalesce(${dest}, '??')`;
 
-  return breakdown(s, q.days ?? 90, lane, lane, q.limit ?? 15);
+  return breakdown(s, q, lane, lane, q.limit ?? 15);
 }
 
 export async function revenueByTruck(s: Scope, q: InsightsWindow & { limit?: number } = {}) {
   return breakdown(
     s,
-    q.days ?? 90,
+    q,
     sql`coalesce(${loads.truckId}::text, 'none')`,
     // Literal `loads.truck_id`, same reasoning as `revenueByBroker` above —
     // `trucks` has no column named `truck_id` either.
@@ -482,7 +503,7 @@ export async function paymentPerformance(
   s: Scope,
   q: InsightsWindow = {},
 ): Promise<PaymentPerformance> {
-  const days = q.days ?? 90;
+  const days = windowDays(q);
 
   const [row] = await s.db
     .select({
@@ -495,7 +516,7 @@ export async function paymentPerformance(
       and(
         eq(invoices.orgId, s.ctx.orgId),
         eq(invoices.status, 'paid'),
-        sql`${invoices.paidAt} >= now() - ${`${days} days`}::interval`,
+        inWindow(invoices.paidAt, q),
       ),
     );
 
@@ -506,7 +527,7 @@ export async function paymentPerformance(
       and(
         eq(factoringPackets.orgId, s.ctx.orgId),
         eq(factoringPackets.status, 'rejected'),
-        sql`${factoringPackets.respondedAt} >= now() - ${`${days} days`}::interval`,
+        inWindow(factoringPackets.respondedAt, q),
       ),
     );
 
@@ -537,8 +558,7 @@ export interface BrokerPaymentSpeed {
  * each still owes. Brokers with nothing paid in the window are left out.
  */
 export async function paymentSpeedByBroker(s: Scope, q: InsightsWindow = {}): Promise<BrokerPaymentSpeed[]> {
-  const since = sql`now() - ${`${q.days ?? 90} days`}::interval`;
-  const paid = sql`${invoices.status} = 'paid' and ${invoices.paidAt} >= ${since}`;
+  const paid = sql`${invoices.status} = 'paid' and ${inWindow(invoices.paidAt, q)}`;
   const rows = await s.db
     .select({
       brokerId: brokers.id,

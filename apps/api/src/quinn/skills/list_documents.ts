@@ -18,7 +18,7 @@ export default defineSkill({
     kind: z.string().nullable().describe('Only this kind, e.g. "pod", "bol", "rate_confirmation". Null for any.'),
     status: z.enum(STATUSES).nullable().describe('Only this status. Null for any.'),
     unattached: z.boolean().nullable().describe('True for only documents no load claims yet. Null for any.'),
-    limit: z.number().int().min(1).max(50).nullable().describe('Most documents to return, 1-50. Null for 20.'),
+    limit: z.number().int().min(1).max(50).describe('Most documents to return, 1-50. Use 20 unless the user wants more or fewer.'),
   }),
   roles: OFFICE_ROLES,
   plans: ALL_PLANS,
@@ -31,7 +31,7 @@ export default defineSkill({
       kind: input.kind ?? undefined,
       status: input.status ?? undefined,
       unattached: input.unattached ?? undefined,
-      limit: input.limit ?? 20,
+      limit: input.limit,
     });
     return {
       documents: page.items.map((d) => ({

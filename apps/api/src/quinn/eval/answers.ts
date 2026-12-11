@@ -12,9 +12,11 @@
  * a correct Quinn reply has to say) and a `value` (the numbers behind it, for
  * grading by script).
  *
- * Calendar months are UTC. "Last 90 days" matches the Insights default.
+ * Calendar months are in America/Chicago (the sample owner's zone), cut by the
+ * same `resolvePeriod` Quinn's tools use. "Last 90 days" matches the Insights default.
  */
 
+import { DEFAULT_TIME_ZONE, resolvePeriod, withTimeZone } from '../skills/shape.ts';
 import {
   actionQueue,
   findDetentionCandidates,
@@ -115,10 +117,10 @@ export async function loadFacts(db: Database, now = new Date()): Promise<Facts> 
   const payments = new Map<string, Payment[]>();
   for (const inv of invoices) payments.set(inv.id, await listPayments(s, inv.id));
 
-  const y = now.getUTCFullYear();
-  const m = now.getUTCMonth();
-  const thisStart = new Date(Date.UTC(y, m, 1));
-  const lastStart = new Date(Date.UTC(y, m - 1, 1));
+  // Calendar months in the sample owner's zone, the same way Quinn's tools cut them.
+  const last = await withTimeZone(DEFAULT_TIME_ZONE, async () => resolvePeriod('last_month', now));
+  const lastStart = last.from!;
+  const thisStart = last.to!;
 
   return {
     s,
@@ -130,8 +132,8 @@ export async function loadFacts(db: Database, now = new Date()): Promise<Facts> 
     invoices,
     payments,
     documents,
-    lastMonth: { start: lastStart, end: thisStart, name: MONTHS[lastStart.getUTCMonth()]! },
-    thisMonth: { start: thisStart, end: now, name: MONTHS[m]! },
+    lastMonth: { start: lastStart, end: thisStart, name: last.label.split(' ')[0]! },
+    thisMonth: { start: thisStart, end: now, name: MONTHS[MONTHS.indexOf(last.label.split(' ')[0]!) === 11 ? 0 : MONTHS.indexOf(last.label.split(' ')[0]!) + 1]! },
   };
 }
 

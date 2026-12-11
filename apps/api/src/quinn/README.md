@@ -15,7 +15,7 @@ Everything is behind `QUINN_ENABLED` (off by default). When it's off, the `/v1/q
 | `loop.ts` | `askQuinn()`: hold, streaming tool loop, store, charge. |
 | `events.ts` | The SSE event types and their wire format. |
 | `hold-sweeper.ts` | Releases holds left active for 10 minutes. |
-| `skills/` | The skill shape, the registry and the ten read skills. |
+| `skills/` | The skill shape, the registry and the fourteen read skills. |
 | `../routes/quinn.ts` | The HTTP routes. |
 | `packages/db/src/repositories/credits.ts` | Grants, holds, charges, balance and the ledger audit. |
 | `packages/db/src/repositories/quinn.ts` | Conversations and stored messages. |
@@ -64,7 +64,8 @@ A skill is one file, `skills/<name>.ts`, that default-exports `defineSkill({ nam
 - `run` returns plain data: dollars rather than cents, and ISO dates. Throw `SkillError` for things the model should read, such as "No load 99999".
 - `mode: 'write'` skills are refused until the Phase 2.2 approval flow exists.
 - `toolsFor(role, plan)` builds the strict tools, sorted by name. `runSkill()` re-checks role and plan and validates the input.
-- The `suggest_followups` client tool is not a skill. It lives in `followups.ts`, and `loop.ts` adds it to every route's tools. It is never forced with `tool_choice`.
+- Windowed skills take `period` (a plain string, not a nullable number: strict tools allow at most 16 nullable or union fields in total, and `registry.test.ts` enforces it). `resolvePeriod` in `skills/shape.ts` turns it into a window in the user's time zone; `iso()` shows times in that zone, set per call by `runSkill`.
+- Follow-up chips are not a tool. Quinn ends each answer with a `⟦next⟧ a | b | c` line, which `followups.ts` (`FollowupsFilter`) keeps out of the streamed text and turns into the `followups` event. A tool call was tried first, but on Sonnet 5.5 and Opus 5.5 text written before a tool call comes back as an empty progress-update thinking block, so the answer disappeared.
 
 ## Credits (`@haulq/db`)
 

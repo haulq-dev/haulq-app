@@ -17,27 +17,36 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { Scope } from '@haulq/db';
 import { jsonSchemaFor } from './json-schema.ts';
+import { DEFAULT_TIME_ZONE, withTimeZone } from './shape.ts';
 import { SkillError, type Plan, type Role, type Skill } from './types.ts';
 import brokerCheck from './broker_check.ts';
+import detentionNow from './detention_now.ts';
 import getLoad from './get_load.ts';
 import insightsSummary from './insights_summary.ts';
+import invoiceCharges from './invoice_charges.ts';
 import listDocuments from './list_documents.ts';
+import listDrivers from './list_drivers.ts';
 import listInvoices from './list_invoices.ts';
 import listLoads from './list_loads.ts';
 import loadMargin from './load_margin.ts';
 import paymentPerformance from './payment_performance.ts';
+import paymentsReceived from './payments_received.ts';
 import receivablesAging from './receivables_aging.ts';
 import revenueBy from './revenue_by.ts';
 
 export const SKILLS: readonly Skill[] = [
   brokerCheck,
+  detentionNow,
   getLoad,
   insightsSummary,
+  invoiceCharges,
   listDocuments,
+  listDrivers,
   listInvoices,
   listLoads,
   loadMargin,
   paymentPerformance,
+  paymentsReceived,
   receivablesAging,
   revenueBy,
 ].sort((a, b) => a.name.localeCompare(b.name)) as readonly Skill[];
@@ -81,6 +90,8 @@ export interface SkillContext {
   scope: Scope;
   role: Role;
   plan: Plan;
+  /** IANA zone of the asking user. Times in skill output are shown in it. Default America/Chicago. */
+  timeZone?: string;
 }
 
 export type SkillResult =
@@ -107,7 +118,8 @@ export async function runSkill(name: string, ctx: SkillContext, rawInput: unknow
     };
   }
   try {
-    return { ok: true, output: await skill.run(ctx.scope, parsed.data) };
+    const output = await withTimeZone(ctx.timeZone ?? DEFAULT_TIME_ZONE, () => skill.run(ctx.scope, parsed.data));
+    return { ok: true, output };
   } catch (err) {
     if (err instanceof SkillError) return { ok: false, code: 'failed', message: err.message };
     // Anything else is our bug, not the model's. Let the loop log and fail the question.

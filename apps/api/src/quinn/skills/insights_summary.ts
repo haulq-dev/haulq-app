@@ -2,7 +2,7 @@
 
 import { insightsSummary } from '@haulq/db';
 import { z } from 'zod';
-import { daysInput, dollars } from './shape.ts';
+import { dollars, periodInput, resolvePeriod } from './shape.ts';
 import { ALL_PLANS, defineSkill, OFFICE_ROLES } from './types.ts';
 
 export default defineSkill({
@@ -10,16 +10,17 @@ export default defineSkill({
   description:
     'Totals for delivered loads over a window: load count, revenue, loaded and deadhead miles, ' +
     'revenue per total mile and per loaded mile, deadhead share, and the carrier\'s cost per mile if set. ' +
-    'Use for "how did we do this month", "what is my rate per mile", "how much deadhead".',
-  input: z.object({ days: daysInput }),
+    'Use for "what was my revenue last month", "how did we do this month", "what is my rate per mile", "how much deadhead".',
+  input: z.object({ period: periodInput }),
   roles: OFFICE_ROLES,
   plans: ALL_PLANS,
   mode: 'read',
   status: 'Adding up your loads…',
   async run(s, input) {
-    const r = await insightsSummary(s, { days: input.days ?? 90 });
+    const period = resolvePeriod(input.period);
+    const r = await insightsSummary(s, period);
     return {
-      periodDays: r.periodDays,
+      period: period.label,
       loadCount: r.loadCount,
       loadsWithFullMileage: r.measurableCount,
       revenueUsd: dollars(r.revenueCents),

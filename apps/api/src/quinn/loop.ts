@@ -20,11 +20,9 @@
  * release the hold and charge nothing. A completed refusal is stored and
  * charged for the tokens it used.
  *
- * `suggest_followups` (`followups.ts`) is on every route. It costs no round
- * against the cap, and a response that only calls it ends the question with no
- * further model call: its `tool_result` is stored and goes out with the next
- * question. The one exception is a response with the tool call but no answer
- * text, which gets one more call so the user isn't left with only chips.
+ * Follow-up chips come from a marker line at the end of the answer
+ * (`followups.ts`). `FollowupsFilter` keeps that line out of the streamed
+ * text and turns it into the `followups` event. No tool, no extra call.
  *
  * Request shape on every call: tools sorted by name (strict), system prompt,
  * playbook with the cache breakpoint, plus automatic caching on the growing
@@ -50,11 +48,12 @@ import {
 } from '@haulq/db';
 import type { QuinnModelClient, QuinnStreamParams } from './client.ts';
 import type { QuinnEvent } from './events.ts';
-import { FOLLOWUPS_RESULT, FOLLOWUPS_TOOL, FOLLOWUPS_TOOL_NAME, followupsFrom } from './followups.ts';
+import { FollowupsFilter } from './followups.ts';
 import { costOfCall, creditsForCost, type CallCost } from './pricing.ts';
 import { PLAYBOOK, SYSTEM_PROMPT, userContext } from './prompt.ts';
 import { routeFor, type EntryPoint, type Route } from './router.ts';
 import { getSkill, runSkill, toolsFor } from './skills/registry.ts';
+import { DEFAULT_TIME_ZONE } from './skills/shape.ts';
 import type { Plan, Role } from './skills/types.ts';
 
 type MessageParam = Anthropic.Beta.BetaMessageParam;
@@ -81,6 +80,8 @@ export interface AskQuinnInput {
   question: string;
   /** Continue a conversation. Null or absent starts a new one. */
   conversationId?: string | null | undefined;
+  /** The asker's IANA time zone. Dates, times and calendar months use it. Default America/Chicago. */
+  timeZone?: string | null | undefined;
 }
 
 export interface AskQuinnDeps {
@@ -191,7 +192,7 @@ export async function askQuinn(
     content: [
       {
         type: 'text',
-        text: userContext({ now: now(), orgName: input.orgName, role: input.role, userLabel: input.userLabel }),
+        text: userContext({ now: now(), orgName: input.orgName, role: input.role, userLabel: input.userLabel, timeZone: input.timeZone ?? DEFAULT_TIME_ZONE }),
       },
       { type: 'text', text: input.question },
     ],
@@ -200,9 +201,9 @@ export async function askQuinn(
     { param: userTurn },
   ];
   // Sorted by name, so the cached prefix is identical from call to call.
-  const tools = [...toolsFor(input.role, input.plan), FOLLOWUPS_TOOL].sort((a, b) => a.name.localeCompare(b.name));
+  const tools = toolsFor(input.role, input.plan);
   let followups: string[] = [];
-  let askedForAnswer = false;
+  let shownText = false;
   let rounds = 0;
   let stopReason = 'end_turn';
   let last: Anthropic.Beta.BetaMessage | undefined;
@@ -211,9 +212,23 @@ export async function askQuinn(
     for (;;) {
       const params = buildParams(route, tools, [...history, ...turns.map((t) => t.param)]);
       const stream = deps.client.stream(params, { signal: deps.signal });
-      stream.on('text', (delta) => emit({ type: 'text', delta }));
+      // A fresh filter per call: the marker only ever ends the final answer.
+      const filter = new FollowupsFilter();
+      // Text from an earlier call in this question (a note before a lookup)
+      // gets a paragraph break before this call's text, not a run-on join.
+      let gap = shownText ? '\n\n' : '';
+      const show = (t: string) => {
+        if (!t) return;
+        emit({ type: 'text', delta: gap + t });
+        gap = '';
+        shownText = true;
+      };
+      stream.on('text', (delta) => show(filter.push(delta)));
       const message = await stream.finalMessage();
       last = message;
+      const rest = filter.finish();
+      show(rest.text);
+      if (rest.followups.length > 0) followups = rest.followups;
 
       const cost = costOfCall(message.model, message.usage);
       if (cost.unpricedModels.length > 0) {
@@ -234,21 +249,7 @@ export async function askQuinn(
         break;
       }
       const calls = message.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
-      for (const call of calls) {
-        if (call.name === FOLLOWUPS_TOOL_NAME) followups = followupsFrom(call.input);
-      }
       if (stopReason !== 'tool_use') break;
-
-      if (calls.every((c) => c.name === FOLLOWUPS_TOOL_NAME)) {
-        turns.push({ param: { role: 'user', content: calls.map(followupsResult) } });
-        const answered = message.content.some((b) => b.type === 'text' && b.text.trim() !== '');
-        if (answered || askedForAnswer) {
-          stopReason = 'end_turn';
-          break;
-        }
-        askedForAnswer = true;
-        continue;
-      }
 
       if (rounds >= MAX_TOOL_ROUNDS) {
         stopReason = 'tool_round_limit';
@@ -258,9 +259,7 @@ export async function askQuinn(
       }
       rounds++;
 
-      const results = await Promise.all(
-        calls.map((call) => (call.name === FOLLOWUPS_TOOL_NAME ? followupsResult(call) : runTool(call, input, emit))),
-      );
+      const results = await Promise.all(calls.map((call) => runTool(call, input, emit)));
       turns.push({ param: { role: 'user', content: results } });
     }
   } catch (err) {
@@ -336,10 +335,6 @@ export async function askQuinn(
   return { ok: true, conversationId, messageId, stopReason, credits };
 }
 
-function followupsResult(call: Anthropic.Beta.BetaToolUseBlock): ToolResult {
-  return { type: 'tool_result', tool_use_id: call.id, content: FOLLOWUPS_RESULT };
-}
-
 /** Run one requested tool, emitting status, and return its `tool_result`. */
 async function runTool(
   call: Anthropic.Beta.BetaToolUseBlock,
@@ -348,7 +343,11 @@ async function runTool(
 ): Promise<ToolResult> {
   const label = getSkill(call.name)?.status ?? 'Working…';
   emit({ type: 'tool_status', toolUseId: call.id, tool: call.name, label, state: 'running' });
-  const result = await runSkill(call.name, { scope: input.scope, role: input.role, plan: input.plan }, call.input);
+  const result = await runSkill(
+    call.name,
+    { scope: input.scope, role: input.role, plan: input.plan, timeZone: input.timeZone ?? DEFAULT_TIME_ZONE },
+    call.input,
+  );
   emit({ type: 'tool_status', toolUseId: call.id, tool: call.name, label, state: result.ok ? 'done' : 'error' });
   return result.ok
     ? { type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(result.output) }

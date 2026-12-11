@@ -10,6 +10,7 @@
 import { and, asc, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import type { Scope } from '../context.ts';
 import { creditLots, quinnConversations, quinnMessages, quinnNudgeDismissals } from '../schema/quinn.ts';
+import { users } from '../schema/tenancy.ts';
 
 export type QuinnConversation = typeof quinnConversations.$inferSelect;
 export type QuinnMessage = typeof quinnMessages.$inferSelect;
@@ -181,4 +182,10 @@ export async function hideNudge(
       target: [quinnNudgeDismissals.orgId, quinnNudgeDismissals.userId, quinnNudgeDismissals.nudgeId],
       set: { snoozedUntil },
     });
+}
+
+/** The asking user's IANA time zone, for Quinn's dates and "last month". Null when unknown. */
+export async function quinnUserTimeZone(s: Scope, userId: string): Promise<string | null> {
+  const [row] = await s.db.select({ tz: users.timezone }).from(users).where(eq(users.id, userId));
+  return row?.tz ?? null;
 }

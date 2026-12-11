@@ -55,14 +55,18 @@ const markers = { a: new Set<string>(), b: new Set<string>() };
 const INPUTS: Record<string, unknown> = {
   broker_check: { broker: SAMPLE_BROKERS[0]!.name },
   get_load: { load: '1001' },
-  insights_summary: { days: 365 },
+  detention_now: {},
+  insights_summary: { period: 'last_365_days' },
+  invoice_charges: { period: 'last_365_days' },
+  list_drivers: {},
   list_documents: { load: null, kind: null, status: null, unattached: null, limit: 50 },
   list_invoices: { status: null, load: null, limit: 50, cursor: null },
   list_loads: { status: null, search: null, limit: 50, cursor: null },
   load_margin: { load: '1001' },
-  payment_performance: { days: 365 },
+  payment_performance: { period: 'last_365_days' },
+  payments_received: { period: 'last_365_days' },
   receivables_aging: {},
-  revenue_by: { by: 'broker', days: 365, limit: 50 },
+  revenue_by: { by: 'broker', period: 'last_365_days', limit: 50 },
 };
 
 /** B's broker isn't a sample broker, so broker_check in B looks up its own. */
@@ -172,11 +176,29 @@ const SHAPES: Record<string, (o: Record<string, any>) => void> = {
     assert.ok(Array.isArray(o.stops) && o.stops.length >= 2);
     assert.ok(isNumOrNull(o.rateUsd));
   },
+  detention_now(o) {
+    // The sample has load 1057 sitting at its second stop past free time.
+    const d = o.inDetention.find((x: { loadReference: number }) => x.loadReference === 1057);
+    assert.ok(d, 'load 1057 is in detention');
+    assert.ok(d.minutesIntoDetention > 0);
+    assert.match(d.arrivedAt, / C[SD]T$/, 'times are local, not UTC');
+  },
   insights_summary(o) {
-    assert.equal(o.periodDays, 365);
+    assert.equal(o.period, 'the last 365 days');
     assert.ok(o.loadCount > 0);
     assert.equal(typeof o.revenueUsd, 'number');
     assert.ok(isNumOrNull(o.revenuePerTotalMileUsd));
+  },
+  invoice_charges(o) {
+    const det = o.charges.find((c: { code: string }) => c.code === 'detention');
+    assert.ok(det && det.totalUsd > 0 && det.loadReferences.length > 0, 'detention billed shows up');
+  },
+  list_drivers(o) {
+    assert.ok(o.drivers.length > 0);
+    assert.equal(typeof o.drivers[0].medicalCardDaysLeft, 'number');
+    const days = o.drivers.map((d: { medicalCardDaysLeft: number | null; cdlDaysLeft: number | null }) =>
+      Math.min(d.medicalCardDaysLeft ?? Infinity, d.cdlDaysLeft ?? Infinity));
+    assert.deepEqual(days, [...days].sort((a, b) => a - b), 'soonest expiring first');
   },
   list_documents(o) {
     assert.ok(o.documents.length > 0);
@@ -189,6 +211,10 @@ const SHAPES: Record<string, (o: Record<string, any>) => void> = {
     assert.equal(typeof i.reference, 'number');
     assert.equal(typeof i.totalUsd, 'number');
     assert.ok(o.invoices.some((x: { daysPastDue: number | null }) => typeof x.daysPastDue === 'number'));
+    assert.equal(typeof i.loadReference, 'number', 'load reference, not only an id');
+    // Invoice 26 is the sample's partial payment: $150 still owed.
+    const short = o.invoices.find((x: { reference: number }) => x.reference === 26);
+    if (short) assert.ok(short.paidSoFarUsd > 0 && short.balanceUsd === 150);
   },
   list_loads(o) {
     assert.equal(o.loads.length, 50);
@@ -204,9 +230,16 @@ const SHAPES: Record<string, (o: Record<string, any>) => void> = {
     assert.ok(o.paidInvoiceCount > 0);
     assert.equal(typeof o.avgDaysToPayment, 'number');
   },
+  payments_received(o) {
+    assert.ok(o.paymentCount > 0);
+    assert.equal(typeof o.totalReceivedUsd, 'number');
+    assert.equal(typeof o.payments[0].invoiceReference, 'number');
+  },
   receivables_aging(o) {
     assert.equal(o.buckets.length, 5);
-    assert.equal(typeof o.totalOwedUsd, 'number');
+    assert.equal(typeof o.stillOwedUsd, 'number');
+    assert.ok(o.partialPaymentsReceivedUsd > 0, 'the sample has a partial payment');
+    assert.equal(o.stillOwedUsd, Math.round((o.invoiceTotalsUsd - o.partialPaymentsReceivedUsd) * 100) / 100);
   },
   revenue_by(o) {
     assert.equal(o.groupedBy, 'broker');

@@ -25,6 +25,7 @@ import {
   latestPlanLot,
   hideNudge,
   listQuinnMessages,
+  quinnUserTimeZone,
   setQuinnMessageFeedback,
 } from '@haulq/db';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -32,6 +33,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { HttpError, requireRole, requireScope } from '../plugins/request-context.ts';
 import { sseFrame, type QuinnEvent } from '../quinn/events.ts';
+import { stripFollowups } from '../quinn/followups.ts';
 import { askQuinn, ConversationNotFoundError } from '../quinn/loop.ts';
 import { nudgesFor, SNOOZE_DAYS } from '../quinn/nudges.ts';
 import { ENTRY_POINTS } from '../quinn/router.ts';
@@ -134,6 +136,7 @@ export async function quinnRoutes(app: FastifyInstance) {
             entryPoint: body.entryPoint,
             question: body.question,
             conversationId: body.conversationId ?? null,
+            timeZone: await quinnUserTimeZone(s, actor.id),
           },
           {
             client: app.quinnClient!,
@@ -194,7 +197,7 @@ export async function quinnRoutes(app: FastifyInstance) {
           continue;
         }
         if (r.role === 'assistant') {
-          q.answer += visibleText(r.content);
+          q.answer += stripFollowups(visibleText(r.content));
           q.messageId = r.id;
           q.credits = r.credits;
           q.feedback = r.feedback;
