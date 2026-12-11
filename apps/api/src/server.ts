@@ -80,6 +80,9 @@ import { trackRoutes } from './routes/track.ts';
 import { usageRoutes } from './routes/usage.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
 import { truckRoutes } from './routes/trucks.ts';
+import { quinnRoutes } from './routes/quinn.ts';
+import { createQuinnModelClient, type QuinnModelClient } from './quinn/client.ts';
+import { startQuinnHoldSweeper } from './quinn/hold-sweeper.ts';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -106,6 +109,8 @@ declare module 'fastify' {
     pushSender: PushSender | undefined;
     /** Undefined until `STRIPE_SECRET_KEY` and `STRIPE_PRICE_CARRIER_MONTHLY` are set — see `runtime.ts`'s `buildBilling`. */
     billing: BillingClient | undefined;
+    /** Set only when `QUINN_ENABLED`. */
+    quinnClient: QuinnModelClient | undefined;
   }
 }
 
@@ -207,6 +212,13 @@ export interface BuildOptions {
    * they are not — see `runtime.ts`'s `buildBilling`.
    */
   billing?: BillingClient | undefined;
+
+  /**
+   * Override Quinn's Claude client. Tests inject a stub so no test calls the
+   * real API. Left unset, the server builds the real one when
+   * `QUINN_ENABLED` is on (credentials are read on first use).
+   */
+  quinnClient?: QuinnModelClient | undefined;
 }
 
 /**
@@ -283,6 +295,8 @@ export async function buildServer(
   app.decorate('billing', options.billing ?? buildBilling(env, app.log));
   const pushSender = 'pushSender' in options ? options.pushSender : buildPushSender(env, app.log);
   app.decorate('pushSender', pushSender);
+  app.decorate('quinnClient', env.QUINN_ENABLED ? (options.quinnClient ?? createQuinnModelClient()) : undefined);
+  if (env.QUINN_ENABLED) startQuinnHoldSweeper(app);
 
   startOutboxRunner(app, {
     groups: buildOutboxGroups({
@@ -476,6 +490,8 @@ export async function buildServer(
   await app.register(postmarkInboundRoutes);
   await app.register(unipileInboundRoutes);
   await app.register(timelineRoutes);
+  // Quinn (QUINN_BUILD_PLAN.md). Behind QUINN_ENABLED: off, the routes don't exist.
+  if (env.QUINN_ENABLED) await app.register(quinnRoutes);
 
   // Still to land:
   //   Phase 0b  /v1/verify
