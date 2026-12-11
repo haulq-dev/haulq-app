@@ -17,6 +17,7 @@ import { useQuinnBalance } from '../lib/quinn.ts';
 import { AccountMenu, OrgPicker, useOrgs, useSession } from './AuthGate.tsx';
 import { Logo } from './Logo.tsx';
 import { PlansScreen } from './PlansScreen.tsx';
+import { QuinnLauncher } from './QuinnLauncher.tsx';
 import { ErrorNote } from './ui.tsx';
 
 /** The seeded Quinn demo org (`seed-quinn-sample.ts`). Its header says it is sample data. */
@@ -308,13 +309,14 @@ export function Shell({ children }: { children: ReactNode }) {
   const documentCounts = useDocumentCounts({ enabled: showDocumentsBadge, refetchMs: 60_000 });
   // In the nav only when the API has Quinn switched on.
   const quinn = useQuinnBalance({ role: currentOrg?.role, active: currentOrg?.status === 'active' });
+  const showQuinn = Boolean(quinn.data) && isOfficeRole(currentOrg?.role);
   const sections = navFor(currentOrg?.role);
   const primaryNav: NavItem[] = [
     ...sections.primary.map((item) =>
       item.to === '/documents' && showDocumentsBadge ? { ...item, badge: documentCounts.data?.unattached ?? 0 } : item,
     ),
     ...(showAutopilot ? [{ ...AUTOPILOT_NAV, badge: pending.data ?? 0 }] : []),
-    ...(quinn.data && isOfficeRole(currentOrg?.role) ? [{ to: '/quinn', label: 'Quinn' }] : []),
+    ...(showQuinn ? [{ to: '/quinn', label: 'Quinn' }] : []),
   ];
   const fleetNav = sections.fleet;
   const accountNav = sections.account;
@@ -458,7 +460,7 @@ export function Shell({ children }: { children: ReactNode }) {
         )}
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className={`mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 ${showQuinn ? 'pb-24 sm:pb-24' : ''}`}>
         {!session?.orgId ? (
           <OrgPicker />
         ) : !currentOrg && orgs.isError ? (
@@ -500,6 +502,9 @@ export function Shell({ children }: { children: ReactNode }) {
           children
         )}
       </main>
+
+      {/* Not on /quinn itself, which is the same conversation full screen. */}
+      {showQuinn && currentOrg?.status === 'active' && !pathname.startsWith('/quinn') && <QuinnLauncher />}
     </div>
   );
 }
