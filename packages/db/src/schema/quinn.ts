@@ -29,6 +29,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { pk } from './_shared.ts';
@@ -194,4 +195,27 @@ export const quinnMessages = pgTable(
     check('quinn_messages_role_ck', sql`${t.role} in ('user', 'assistant')`),
     check('quinn_messages_feedback_ck', sql`${t.feedback} is null or ${t.feedback} in (-1, 1)`),
   ],
+);
+
+/**
+ * A person dismissing or snoozing a Quinn nudge (1.6). Nudges themselves are
+ * never stored: `quinn/nudges.ts` recomputes them from live data, so this only
+ * remembers which ids to hide. A UI preference, not a business record.
+ */
+export const quinnNudgeDismissals = pgTable(
+  'quinn_nudge_dismissals',
+  {
+    id: pk(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    nudgeId: text('nudge_id').notNull(),
+    /** Null: dismissed for good. A time: "Not now", hidden until then. */
+    snoozedUntil: timestamp('snoozed_until', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [unique('quinn_nudge_dismissals_key').on(t.orgId, t.userId, t.nudgeId)],
 );

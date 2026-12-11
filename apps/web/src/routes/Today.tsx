@@ -31,6 +31,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useOrgs, useSession } from '../components/AuthGate.tsx';
+import { QuinnNudges, useQuinnNudges } from '../components/QuinnNudges.tsx';
 import { Card, Empty, ErrorNote, useDocumentTitle } from '../components/ui.tsx';
 import { request, type OnboardingStatus } from '../lib/api.ts';
 import { pretty, type Load } from './Loads.tsx';
@@ -93,6 +94,7 @@ export function TodayScreen({ role, optionalLeft }: { role: string | undefined; 
   const documents = useDocumentCounts({ enabled: dispatch });
   const insights = useInsights(30);
   const pendingApprovals = usePendingApprovalCount({ enabled: approvals });
+  const nudges = useQuinnNudges(money);
   // Loads on their way that nobody is running yet. In transit is included: a
   // load can get there through a check-in link with no driver on record.
   const open = useQuery({
@@ -200,6 +202,7 @@ export function TodayScreen({ role, optionalLeft }: { role: string | undefined; 
   const loading = (dispatch && (proposals.isLoading || open.isLoading)) || (money && insights.isLoading);
   const nothing =
     !loading &&
+    nudges.length === 0 &&
     proposalRows.length + otherPaperwork + unassignedRows.length + notInvoicedRows.length + overdueRows.length + waitingApprovals === 0;
 
   return (
@@ -218,6 +221,8 @@ export function TodayScreen({ role, optionalLeft }: { role: string | undefined; 
 
       <ErrorNote error={proposals.error ?? open.error ?? insights.error} />
       {loading && <Empty>Loading…</Empty>}
+
+      <QuinnNudges nudges={nudges} />
 
       {waitingApprovals > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-brand bg-brand-50 px-4 py-3">

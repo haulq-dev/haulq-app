@@ -7,9 +7,9 @@
  * stored `content`.
  */
 
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import type { Scope } from '../context.ts';
-import { creditLots, quinnConversations, quinnMessages } from '../schema/quinn.ts';
+import { creditLots, quinnConversations, quinnMessages, quinnNudgeDismissals } from '../schema/quinn.ts';
 
 export type QuinnConversation = typeof quinnConversations.$inferSelect;
 export type QuinnMessage = typeof quinnMessages.$inferSelect;
@@ -146,4 +146,39 @@ export async function latestPlanLot(s: Scope): Promise<{ granted: number; expire
     .orderBy(desc(creditLots.createdAt))
     .limit(1);
   return row;
+}
+
+// ---------------------------------------------------------------------------
+// Nudge dismissals (1.6)
+// ---------------------------------------------------------------------------
+
+/** The nudge ids this person has dismissed, or snoozed and not yet woken. */
+export async function listHiddenNudgeIds(s: Scope, userId: string): Promise<Set<string>> {
+  const rows = await s.db
+    .select({ nudgeId: quinnNudgeDismissals.nudgeId })
+    .from(quinnNudgeDismissals)
+    .where(
+      and(
+        eq(quinnNudgeDismissals.orgId, s.ctx.orgId),
+        eq(quinnNudgeDismissals.userId, userId),
+        or(isNull(quinnNudgeDismissals.snoozedUntil), gt(quinnNudgeDismissals.snoozedUntil, sql`now()`)),
+      ),
+    );
+  return new Set(rows.map((r) => r.nudgeId));
+}
+
+/** Hide a nudge for one person: for good (`snoozeDays` null) or for some days. */
+export async function hideNudge(
+  s: Scope,
+  input: { userId: string; nudgeId: string; snoozeDays: number | null },
+): Promise<void> {
+  const snoozedUntil =
+    input.snoozeDays === null ? null : new Date(Date.now() + input.snoozeDays * 86_400_000);
+  await s.db
+    .insert(quinnNudgeDismissals)
+    .values({ orgId: s.ctx.orgId, userId: input.userId, nudgeId: input.nudgeId, snoozedUntil })
+    .onConflictDoUpdate({
+      target: [quinnNudgeDismissals.orgId, quinnNudgeDismissals.userId, quinnNudgeDismissals.nudgeId],
+      set: { snoozedUntil },
+    });
 }
