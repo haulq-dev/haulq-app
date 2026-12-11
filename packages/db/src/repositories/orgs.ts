@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Database } from '../client.ts';
 import { scope, type Actor, type Scope } from '../context.ts';
 import { recordEvent } from '../events/record.ts';
@@ -248,6 +248,31 @@ export async function applySubscriptionUpdate(
     .where(eq(orgs.stripeCustomerId, stripeCustomerId));
   if (!existing) return undefined;
   return writeSubscriptionUpdate(db, existing.id, update);
+}
+
+/** For webhooks, which have only Stripe's customer id. */
+export async function getOrgByStripeCustomerId(
+  db: Database,
+  stripeCustomerId: string,
+): Promise<Org | undefined> {
+  const [row] = await db.select().from(orgs).where(eq(orgs.stripeCustomerId, stripeCustomerId));
+  return row;
+}
+
+/** Mark an org that disputed a card payment: `entitlements.paymentDisputedAt`, first one kept. */
+export async function flagOrgForDispute(s: Scope, stripeDisputeId: string): Promise<void> {
+  await withTransaction(s, async (tx) => {
+    await tx.db
+      .update(orgs)
+      .set({
+        entitlements: sql`jsonb_set(${orgs.entitlements}, '{paymentDisputedAt}', coalesce(${orgs.entitlements} -> 'paymentDisputedAt', to_jsonb(now()::text)))`,
+      })
+      .where(eq(orgs.id, tx.ctx.orgId));
+    await recordEvent(tx, 'billing.disputed', {
+      subjectId: tx.ctx.orgId,
+      payload: { stripeDisputeId },
+    });
+  });
 }
 
 // ---------------------------------------------------------------------------

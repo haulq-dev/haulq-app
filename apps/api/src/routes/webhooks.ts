@@ -11,16 +11,30 @@
  * in Postgres.
  *
  * Stripe events are the only thing that moves an org off `trialing` — see the
- * module note in `billing/stripe.ts`.
+ * module note in `billing/stripe.ts`. Each is applied once: its id goes into
+ * `stripe_events` in the same transaction as its effects. Quinn credit grants
+ * and removals are in `billing/credit-webhooks.ts`.
  */
 
-import { activateSubscriptionForOrg, applySubscriptionUpdate, upsertUserFromIdentity } from '@haulq/db';
-import type { FastifyInstance } from 'fastify';
+import {
+  activateSubscriptionForOrg,
+  applySubscriptionUpdate,
+  claimStripeEvent,
+  upsertUserFromIdentity,
+  type Database,
+} from '@haulq/db';
+import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type Stripe from 'stripe';
 import {
   SignatureError,
   verifySvixSignature,
 } from '../auth/svix-signature.ts';
+import {
+  grantPackFromSession,
+  grantPlanFromInvoice,
+  isCreditPackSession,
+  revokePackLot,
+} from '../billing/credit-webhooks.ts';
 import { constructWebhookEvent, mapSubscriptionStatus, planFromMetadata, WebhookSignatureError } from '../billing/stripe.ts';
 import { HttpError } from '../plugins/request-context.ts';
 
@@ -163,7 +177,7 @@ export async function webhookRoutes(app: FastifyInstance) {
     }
   });
 
-  app.post('/webhooks/stripe', async (request, reply) => {
+  app.post('/webhooks/stripe', async (request) => {
     const secret = app.env.STRIPE_WEBHOOK_SECRET;
     if (!secret || !app.billing) {
       // Same reasoning as the Clerk route above: refused, not accepted
@@ -197,66 +211,100 @@ export async function webhookRoutes(app: FastifyInstance) {
       throw err;
     }
 
-    /**
-     * `checkout.session.completed` fires the instant Checkout's payment
-     * step clears — which for an async method (bank debit, for instance) is
-     * before the payment has actually settled. `payment_status` is the
-     * field that distinguishes the two; a session gated on `'paid'` here
-     * waits for `checkout.session.async_payment_succeeded` instead. See the
-     * Stripe best-practices skill's note on this exact trap.
-     *
-     * Looked up by `client_reference_id` (the org id `routes/billing.ts` set
-     * when it created the session) rather than `session.customer` — the
-     * Customer this session created is exactly what this write is attaching
-     * to the org, so nothing yet has it to look an org up by.
-     */
-    const activateFromSession = async (session: Stripe.Checkout.Session, status: 'active' | 'past_due') => {
-      if (!session.client_reference_id || typeof session.customer !== 'string') {
-        return { handled: false };
+    return app.db.transaction(async (tx) => {
+      const db = tx as unknown as Database;
+      if (!(await claimStripeEvent(db, event.id, event.type))) {
+        return { handled: false, reason: 'duplicate event' };
       }
-      const updated = await activateSubscriptionForOrg(app.db, session.client_reference_id, {
-        status,
-        plan: planFromMetadata(session.metadata),
-        stripeCustomerId: session.customer,
-        stripeSubscriptionId:
-          typeof session.subscription === 'string' ? session.subscription : undefined,
+      return handleStripeEvent(app, db, event, request.log);
+    });
+  });
+}
+
+/** One verified, not-yet-seen Stripe event. `db` is the transaction that claimed it. */
+async function handleStripeEvent(
+  app: FastifyInstance,
+  db: Database,
+  event: Stripe.Event,
+  log: FastifyBaseLogger,
+): Promise<{ handled: boolean; reason?: string }> {
+  /**
+   * `checkout.session.completed` fires the instant Checkout's payment
+   * step clears — which for an async method (bank debit, for instance) is
+   * before the payment has actually settled. `payment_status` is the
+   * field that distinguishes the two; a session gated on `'paid'` here
+   * waits for `checkout.session.async_payment_succeeded` instead. See the
+   * Stripe best-practices skill's note on this exact trap.
+   *
+   * Looked up by `client_reference_id` (the org id `routes/billing.ts` set
+   * when it created the session) rather than `session.customer` — the
+   * Customer this session created is exactly what this write is attaching
+   * to the org, so nothing yet has it to look an org up by.
+   */
+  const activateFromSession = async (session: Stripe.Checkout.Session, status: 'active' | 'past_due') => {
+    if (!session.client_reference_id || typeof session.customer !== 'string') {
+      return { handled: false };
+    }
+    const updated = await activateSubscriptionForOrg(db, session.client_reference_id, {
+      status,
+      plan: planFromMetadata(session.metadata),
+      stripeCustomerId: session.customer,
+      stripeSubscriptionId:
+        typeof session.subscription === 'string' ? session.subscription : undefined,
+    });
+    if (!updated) {
+      log.warn({ orgId: session.client_reference_id }, 'stripe checkout for unknown org');
+    }
+    return { handled: Boolean(updated) };
+  };
+
+  switch (event.type) {
+    case 'checkout.session.completed': {
+      const session = event.data.object;
+      if (isCreditPackSession(session)) return grantPackFromSession(db, event.id, session, log);
+      if (session.payment_status !== 'paid') return { handled: false, reason: 'payment pending' };
+      return activateFromSession(session, 'active');
+    }
+
+    case 'checkout.session.async_payment_succeeded':
+      if (isCreditPackSession(event.data.object)) {
+        return grantPackFromSession(db, event.id, event.data.object, log);
+      }
+      return activateFromSession(event.data.object, 'active');
+
+    case 'checkout.session.async_payment_failed':
+      // A failed pack payment grants nothing and leaves the subscription alone.
+      if (isCreditPackSession(event.data.object)) return { handled: false, reason: 'payment failed' };
+      return activateFromSession(event.data.object, 'past_due');
+
+    case 'customer.subscription.updated':
+    case 'customer.subscription.deleted': {
+      const subscription = event.data.object;
+      if (typeof subscription.customer !== 'string') return { handled: false };
+      const updated = await applySubscriptionUpdate(db, subscription.customer, {
+        status: mapSubscriptionStatus(subscription.status),
+        plan: planFromMetadata(subscription.metadata),
+        stripeSubscriptionId: subscription.id,
       });
       if (!updated) {
-        request.log.warn({ orgId: session.client_reference_id }, 'stripe checkout for unknown org');
+        log.warn({ stripeCustomerId: subscription.customer }, 'stripe subscription for unknown org');
       }
       return { handled: Boolean(updated) };
-    };
-
-    switch (event.type) {
-      case 'checkout.session.completed': {
-        const session = event.data.object;
-        if (session.payment_status !== 'paid') return { handled: false, reason: 'payment pending' };
-        return activateFromSession(session, 'active');
-      }
-
-      case 'checkout.session.async_payment_succeeded':
-        return activateFromSession(event.data.object, 'active');
-
-      case 'checkout.session.async_payment_failed':
-        return activateFromSession(event.data.object, 'past_due');
-
-      case 'customer.subscription.updated':
-      case 'customer.subscription.deleted': {
-        const subscription = event.data.object;
-        if (typeof subscription.customer !== 'string') return { handled: false };
-        const updated = await applySubscriptionUpdate(app.db, subscription.customer, {
-          status: mapSubscriptionStatus(subscription.status),
-          plan: planFromMetadata(subscription.metadata),
-          stripeSubscriptionId: subscription.id,
-        });
-        if (!updated) {
-          request.log.warn({ stripeCustomerId: subscription.customer }, 'stripe subscription for unknown org');
-        }
-        return { handled: Boolean(updated) };
-      }
-
-      default:
-        return reply.code(200).send({ handled: false, reason: `unhandled type ${event.type}` });
     }
-  });
+
+    case 'invoice.paid':
+      return grantPlanFromInvoice(db, app.billing!, event.id, event.data.object, log);
+
+    case 'charge.refunded':
+      return revokePackLot(db, event.id, event.data.object.payment_intent, { reason: 'refund' });
+
+    case 'charge.dispute.created':
+      return revokePackLot(db, event.id, event.data.object.payment_intent, {
+        reason: 'chargeback',
+        disputeId: event.data.object.id,
+      });
+
+    default:
+      return { handled: false, reason: `unhandled type ${event.type}` };
+  }
 }

@@ -71,4 +71,4 @@ A skill is one file, `skills/<name>.ts`, that default-exports `defineSkill({ nam
 | `sweepStaleHolds(db, minutes)` | `hold-sweeper.ts` |
 | `auditCreditLots(s)` returns the lots whose remaining credits don't match their ledger rows (an empty list means the books balance) | tests, a future admin check |
 
-`credit_ledger` is append-only (trigger in `sql/post/0900`). Refunds, expiries and chargebacks are new rows with signed amounts. 1.4 will need a small `expireLot` / `revokeLot` that appends a negative row and lowers `remaining` in the same transaction, the way `settleHold` does.
+`credit_ledger` is append-only (trigger in `sql/post/0900`). Refunds, expiries and chargebacks are new rows with signed amounts. `expireLot` and `revokeLot` append the negative row and empty the lot in one transaction. Stripe webhooks use them (`../billing/credit-webhooks.ts`).

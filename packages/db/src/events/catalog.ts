@@ -941,6 +941,18 @@ export const eventCatalog = {
       `Added ${p.credits} Quinn credits (${p.source})` +
       (p.expiresAt ? `, expiring ${p.expiresAt.slice(0, 10)}.` : '.'),
   }),
+
+  'credits.removed': define<{ reason: 'expire' | 'refund' | 'chargeback'; credits: number }>({
+    subjectType: 'credit_lot',
+    describe: (p) =>
+      `Removed ${p.credits} Quinn ${p.credits === 1 ? 'credit' : 'credits'} ` +
+      `(${p.reason === 'expire' ? 'expired' : p.reason}).`,
+  }),
+
+  'billing.disputed': define<{ stripeDisputeId: string }>({
+    subjectType: 'org',
+    describe: (p) => `A card payment was disputed (${p.stripeDisputeId}). The account is flagged.`,
+  }),
 } as const;
 
 export type EventVerb = keyof typeof eventCatalog;

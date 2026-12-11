@@ -37,7 +37,53 @@ export interface BillingClient {
     carrier: string;
     fleetPlatform?: string | undefined;
     fleetPerTruck?: string | undefined;
+    creditPacks?: Partial<Record<CreditPack, string | undefined>> | undefined;
   };
+}
+
+/** Quinn credit packs: price in dollars, and the credits it buys. */
+export const CREDIT_PACKS = { 10: 500, 25: 1300, 50: 2750 } as const;
+export type CreditPack = keyof typeof CREDIT_PACKS;
+
+/** Thrown when the requested pack's Price isn't configured. */
+export class CreditPackNotConfiguredError extends Error {}
+
+/**
+ * A one-time Checkout Session for a credit pack.
+ *
+ * No `client_reference_id` on purpose: that is how the webhook recognizes a
+ * subscription checkout. For packs the webhook reads `metadata` instead.
+ */
+export async function createCreditPackCheckoutSession(
+  billing: BillingClient,
+  input: {
+    orgId: string;
+    contactEmail: string;
+    stripeCustomerId: string | null;
+    pack: CreditPack;
+    successUrl: string;
+    cancelUrl: string;
+  },
+): Promise<Stripe.Checkout.Session> {
+  const price = billing.priceIds.creditPacks?.[input.pack];
+  if (!price) {
+    throw new CreditPackNotConfiguredError(`STRIPE_PRICE_CREDITS_${input.pack} not set`);
+  }
+  return billing.client.checkout.sessions.create({
+    mode: 'payment',
+    ...(input.stripeCustomerId
+      ? { customer: input.stripeCustomerId }
+      : { customer_email: input.contactEmail }),
+    line_items: [{ price, quantity: 1 }],
+    success_url: input.successUrl,
+    cancel_url: input.cancelUrl,
+    metadata: {
+      kind: 'credit_pack',
+      orgId: input.orgId,
+      pack: String(input.pack),
+      credits: String(CREDIT_PACKS[input.pack]),
+    },
+  });
 }
 
 /**

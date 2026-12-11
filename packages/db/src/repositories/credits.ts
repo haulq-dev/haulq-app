@@ -372,6 +372,88 @@ export async function sweepStaleHolds(db: Database, olderThanMinutes = 10): Prom
 }
 
 // ---------------------------------------------------------------------------
+// Removal: expiry, refunds, chargebacks (1.4)
+// ---------------------------------------------------------------------------
+
+export interface RemoveLotInput {
+  lotId: string;
+  stripeEventId?: string | undefined;
+  note?: string | undefined;
+}
+
+/**
+ * Take whatever is left of one lot, with a signed ledger row recording it.
+ * Returns the credits removed; 0 (and no row) when the lot is already empty.
+ */
+async function removeLot(
+  s: Scope,
+  input: RemoveLotInput,
+  kind: 'expire' | 'refund' | 'chargeback',
+): Promise<number> {
+  return withTransaction(s, async (tx) => {
+    const [lot] = await tx.db
+      .select({ remaining: creditLots.remaining })
+      .from(creditLots)
+      .where(and(eq(creditLots.id, input.lotId), eq(creditLots.orgId, tx.ctx.orgId)))
+      .for('update');
+    if (!lot || lot.remaining === 0) return 0;
+
+    await tx.db.update(creditLots).set({ remaining: 0 }).where(eq(creditLots.id, input.lotId));
+    await tx.db.insert(creditLedger).values({
+      orgId: tx.ctx.orgId,
+      lotId: input.lotId,
+      kind,
+      amount: -lot.remaining,
+      stripeEventId: input.stripeEventId ?? null,
+      note: input.note ?? null,
+    });
+    await recordEvent(tx, 'credits.removed', {
+      subjectId: input.lotId,
+      payload: { reason: kind, credits: lot.remaining },
+    });
+    return lot.remaining;
+  });
+}
+
+export async function expireLot(s: Scope, input: RemoveLotInput): Promise<number> {
+  return removeLot(s, input, 'expire');
+}
+
+export async function revokeLot(
+  s: Scope,
+  input: RemoveLotInput & { reason: 'refund' | 'chargeback' },
+): Promise<number> {
+  return removeLot(s, input, input.reason);
+}
+
+/** All the org's plan lots, locked in id order like `lockSpendableLots`. */
+export async function lockPlanLots(s: Scope): Promise<CreditLot[]> {
+  return s.db
+    .select()
+    .from(creditLots)
+    .where(and(eq(creditLots.orgId, s.ctx.orgId), eq(creditLots.source, 'plan')))
+    .orderBy(asc(creditLots.id))
+    .for('update');
+}
+
+/**
+ * The lot a Stripe object paid for, in whichever org. For webhooks, which know
+ * the payment but not the tenant.
+ */
+export async function findCreditLotByStripeRef(
+  db: Database,
+  source: CreditSource,
+  stripeRef: string,
+): Promise<CreditLot | undefined> {
+  const [lot] = await db
+    .select()
+    .from(creditLots)
+    .where(and(eq(creditLots.source, source), eq(creditLots.stripeRef, stripeRef)))
+    .limit(1);
+  return lot;
+}
+
+// ---------------------------------------------------------------------------
 // Audit
 // ---------------------------------------------------------------------------
 

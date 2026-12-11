@@ -123,6 +123,7 @@ services:
     #                                locally — those are different secrets
     #   STRIPE_PRICE_CARRIER_MONTHLY live Core price — see docs/stripe-catalog.md
     #   STRIPE_PRICE_FLEET_PLATFORM_MONTHLY, STRIPE_PRICE_FLEET_PER_TRUCK_MONTHLY
+    #   STRIPE_PRICE_CREDITS_10, _25, _50 (Quinn credit packs, optional)
     #                                live Fleet prices — optional independently
     #                                of Core's; Fleet checkout 503s without
     #                                them even when Core works fine

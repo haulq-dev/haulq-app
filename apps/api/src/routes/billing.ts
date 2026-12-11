@@ -23,7 +23,9 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
   createCheckoutSession,
+  createCreditPackCheckoutSession,
   createPortalSession,
+  CreditPackNotConfiguredError,
   FleetNotConfiguredError,
   NoStripeCustomerError,
 } from '../billing/stripe.ts';
@@ -33,6 +35,10 @@ const CheckoutBodySchema = z.object({
   plan: z.enum(['carrier', 'fleet']).default('carrier'),
   /** Required, and only meaningful, for `plan: 'fleet'` — the per-truck line item's quantity. */
   truckCount: z.coerce.number().int().min(1).optional(),
+});
+
+const CreditCheckoutBodySchema = z.object({
+  pack: z.union([z.literal(10), z.literal(25), z.literal(50)]),
 });
 
 /**
@@ -114,6 +120,52 @@ export async function billingRoutes(app: FastifyInstance) {
       } catch (err) {
         if (err instanceof FleetNotConfiguredError) {
           throw new HttpError(503, 'not_configured', 'Fleet billing is not configured on this deployment yet.');
+        }
+        throw err;
+      }
+
+      if (!session.url) {
+        throw new HttpError(502, 'checkout_failed', 'Stripe did not return a Checkout URL.');
+      }
+
+      return { url: session.url };
+    },
+  );
+
+  // Web only. The iPhone app must never offer this (App Store rule 3.1.1).
+  server.post(
+    '/v1/billing/credits/checkout',
+    {
+      schema: {
+        tags: ['Billing'],
+        summary: 'Buy a Quinn credit pack',
+        body: CreditCheckoutBodySchema,
+      },
+    },
+    async (request) => {
+      const s = await requireScope(request);
+      requireRole(request, 'owner', 'dispatcher', 'accountant');
+
+      if (!app.billing) {
+        throw new HttpError(503, 'not_configured', 'Billing is not configured on this deployment yet.');
+      }
+
+      const org = await getOrg(s);
+      if (!org) throw new HttpError(404, 'not_found', 'No account found for this session.');
+
+      let session;
+      try {
+        session = await createCreditPackCheckoutSession(app.billing, {
+          orgId: org.id,
+          contactEmail: org.contactEmail,
+          stripeCustomerId: org.stripeCustomerId,
+          pack: request.body.pack,
+          successUrl: `${app.env.WEB_ORIGIN}/?credits=success`,
+          cancelUrl: `${app.env.WEB_ORIGIN}/?credits=cancelled`,
+        });
+      } catch (err) {
+        if (err instanceof CreditPackNotConfiguredError) {
+          throw new HttpError(503, 'not_configured', 'That credit pack is not available yet.');
         }
         throw err;
       }

@@ -206,6 +206,10 @@ const EnvSchema = z.object({
    */
   STRIPE_PRICE_FLEET_PLATFORM_MONTHLY: z.string().optional(),
   STRIPE_PRICE_FLEET_PER_TRUCK_MONTHLY: z.string().optional(),
+  /** One-time Prices for the $10, $25 and $50 Quinn credit packs. Each is sold only when set. */
+  STRIPE_PRICE_CREDITS_10: z.string().optional(),
+  STRIPE_PRICE_CREDITS_25: z.string().optional(),
+  STRIPE_PRICE_CREDITS_50: z.string().optional(),
 
   /**
    * The paywall, enforced by the API itself. When `true`, `requireScope`

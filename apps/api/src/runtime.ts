@@ -210,6 +210,11 @@ export function buildBilling(env: Env, log: RuntimeLog): BillingClient | undefin
       carrier: env.STRIPE_PRICE_CARRIER_MONTHLY,
       fleetPlatform: env.STRIPE_PRICE_FLEET_PLATFORM_MONTHLY,
       fleetPerTruck: env.STRIPE_PRICE_FLEET_PER_TRUCK_MONTHLY,
+      creditPacks: {
+        10: env.STRIPE_PRICE_CREDITS_10,
+        25: env.STRIPE_PRICE_CREDITS_25,
+        50: env.STRIPE_PRICE_CREDITS_50,
+      },
     },
   };
 }

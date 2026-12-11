@@ -127,6 +127,13 @@
       "when": 1797005026433,
       "tag": "0017_quinn_credits",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797006931649,
+      "tag": "0018_stripe_events",
+      "breakpoints": true
     }
   ]
 }
