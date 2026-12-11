@@ -27,6 +27,7 @@ import { orgInvitations, orgMemberships, orgs, users } from './schema/tenancy.ts
 import { brokerVerifications } from './schema/verify.ts';
 import { drivers } from './schema/fleet.ts';
 import { pushDevices } from './schema/push.ts';
+import { creditHolds, creditLedger, creditLots } from './schema/quinn.ts';
 
 export interface TestOrg {
   id: string;
@@ -73,13 +74,31 @@ export async function createTestUser(db: Database): Promise<{ id: string; email:
  * CI for reasons that look nothing like the cause.
  */
 export async function destroyTestOrg(db: Database, orgId: string): Promise<void> {
+  await purgeAppendOnlyForOrg(db, orgId);
+  await db.delete(orgs).where(eq(orgs.id, orgId));
+}
+
+/**
+ * Delete an org's rows from the two append-only tables, `event_log` and
+ * `credit_ledger`, plus the credit lots the ledger points at.
+ *
+ * The step before deleting a test org (or the Quinn sample org). Same
+ * global-trigger caveat as `destroyTestOrg`. Never call it on real data.
+ */
+export async function purgeAppendOnlyForOrg(db: Database, orgId: string): Promise<void> {
   await db.execute(sql`alter table event_log disable trigger event_log_no_delete_trg`);
   try {
     await db.delete(eventLog).where(eq(eventLog.orgId, orgId));
   } finally {
     await db.execute(sql`alter table event_log enable trigger event_log_no_delete_trg`);
   }
-  await db.delete(orgs).where(eq(orgs.id, orgId));
+  await db.execute(sql`alter table credit_ledger disable trigger credit_ledger_no_delete_trg`);
+  try {
+    await db.delete(creditLedger).where(eq(creditLedger.orgId, orgId));
+  } finally {
+    await db.execute(sql`alter table credit_ledger enable trigger credit_ledger_no_delete_trg`);
+  }
+  await db.delete(creditLots).where(eq(creditLots.orgId, orgId));
 }
 
 /**
@@ -438,4 +457,46 @@ export async function pushDeviceForTest(
     .from(pushDevices)
     .where(eq(pushDevices.token, token));
   return row;
+}
+
+/** Age a credit hold, so the stale-hold sweeper has something to find without a 10-minute wait. */
+export async function backdateCreditHoldForTest(db: Database, holdId: string, minutesAgo: number): Promise<void> {
+  await db
+    .update(creditHolds)
+    .set({ createdAt: new Date(Date.now() - minutesAgo * 60_000) })
+    .where(eq(creditHolds.id, holdId));
+}
+
+/** A credit hold as stored: whether it is still reserving credits. */
+export async function creditHoldForTest(
+  db: Database,
+  holdId: string,
+): Promise<{ status: string; releasedReason: string | null } | undefined> {
+  const [row] = await db
+    .select({ status: creditHolds.status, releasedReason: creditHolds.releasedReason })
+    .from(creditHolds)
+    .where(eq(creditHolds.id, holdId));
+  return row;
+}
+
+/** Every ledger row for an org, oldest first. */
+export async function creditLedgerForTest(
+  db: Database,
+  orgId: string,
+): Promise<Array<{ kind: string; amount: number; lotId: string | null; messageId: string | null }>> {
+  return db
+    .select({
+      kind: creditLedger.kind,
+      amount: creditLedger.amount,
+      lotId: creditLedger.lotId,
+      messageId: creditLedger.messageId,
+    })
+    .from(creditLedger)
+    .where(eq(creditLedger.orgId, orgId))
+    .orderBy(creditLedger.seq);
+}
+
+/** Try to edit a ledger row in place. The append-only trigger should refuse. */
+export async function tryUpdateCreditLedgerForTest(db: Database, orgId: string): Promise<void> {
+  await db.update(creditLedger).set({ amount: 999 }).where(eq(creditLedger.orgId, orgId));
 }

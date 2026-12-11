@@ -913,6 +913,34 @@ export const eventCatalog = {
       `${formatLoad(p.reference)}: ${p.detentionMinutes} minutes over. Flagged for follow-up.`,
     topic: 'track.detention_alerted',
   }),
+
+  // --- Quinn credits (QUINN_BUILD_PLAN.md 1.3) ---------------------------
+
+  /**
+   * One per answered question. The actor is always the agent, with the person
+   * it answered in `onBehalfOfUserId`, so "everything Quinn charged" is the
+   * log's agent index.
+   */
+  'quinn.charged': define<{
+    credits: number;
+    model: string;
+    route: string;
+    modelCalls: number;
+    costMicros: number;
+    stopReason: string;
+  }>({
+    subjectType: 'quinn_message',
+    describe: (p) =>
+      `Charged ${p.credits} Quinn ${p.credits === 1 ? 'credit' : 'credits'} for an answer ` +
+      `(${p.modelCalls} model ${p.modelCalls === 1 ? 'call' : 'calls'} on ${p.model}).`,
+  }),
+
+  'credits.granted': define<{ source: string; credits: number; expiresAt: string | null }>({
+    subjectType: 'credit_lot',
+    describe: (p) =>
+      `Added ${p.credits} Quinn credits (${p.source})` +
+      (p.expiresAt ? `, expiring ${p.expiresAt.slice(0, 10)}.` : '.'),
+  }),
 } as const;
 
 export type EventVerb = keyof typeof eventCatalog;

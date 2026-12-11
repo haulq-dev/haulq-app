@@ -44,7 +44,6 @@ import { and, eq, sql } from 'drizzle-orm';
 import { closeDatabase, createDatabase, type Database } from '../client.ts';
 import type { Actor, Scope } from '../context.ts';
 import { scope } from '../context.ts';
-import { eventLog } from '../schema/events.ts';
 import { brokers } from '../schema/brokers.ts';
 import { loads } from '../schema/loads.ts';
 import { invoices } from '../schema/pay.ts';
@@ -60,6 +59,7 @@ import { generateInvoice, recordPayment, sendInvoice } from '../repositories/pay
 import { recordStopCheckinAsDriver } from '../repositories/track.ts';
 import { createTruck } from '../repositories/trucks.ts';
 import { recordScheduledVerification, recordVerification } from '../repositories/verify.ts';
+import { purgeAppendOnlyForOrg } from '../testing.ts';
 
 export const QUINN_SAMPLE_SLUG = 'sample-trucking-co';
 export const QUINN_SAMPLE_NAME = 'Sample Trucking Co.';
@@ -189,12 +189,8 @@ export async function removeQuinnSample(db: Database): Promise<boolean> {
     .where(and(eq(orgs.slug, QUINN_SAMPLE_SLUG), eq(orgs.name, QUINN_SAMPLE_NAME)));
   if (!org) return false;
 
-  await db.execute(sql`alter table event_log disable trigger event_log_no_delete_trg`);
-  try {
-    await db.delete(eventLog).where(eq(eventLog.orgId, org.id));
-  } finally {
-    await db.execute(sql`alter table event_log enable trigger event_log_no_delete_trg`);
-  }
+  // Event log and credit ledger, both append-only. Quinn credits arrived in 1.3.
+  await purgeAppendOnlyForOrg(db, org.id);
   await db.delete(orgs).where(eq(orgs.id, org.id));
   return true;
 }
