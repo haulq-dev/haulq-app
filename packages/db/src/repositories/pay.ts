@@ -1065,6 +1065,51 @@ export async function openBalanceSummary(
 }
 
 /**
+ * Sent, unpaid invoices grouped by broker: what each still owes after partial
+ * payments, how much of that is past due, and the next due date among the
+ * ones not yet due. Largest balance first. Loads with no broker group under
+ * a null name.
+ */
+export async function openBalanceByBroker(s: Scope): Promise<
+  Array<{
+    brokerName: string | null;
+    invoiceCount: number;
+    owedCents: number;
+    pastDueCount: number;
+    pastDueOwedCents: number;
+    /** Earliest due date among this broker's invoices not yet due, or null. */
+    nextDueAt: string | null;
+  }>
+> {
+  const paid = sql<number>`coalesce((select sum(p.payment_amount) from payments p where p.invoice_id = ${invoices.id}), 0)`;
+  const late = sql`${invoices.dueAt} is not null and ${invoices.dueAt} < now()`;
+  const rows = await s.db
+    .select({
+      brokerName: brokers.name,
+      n: sql<number>`count(*)::int`,
+      owed: sql<number>`coalesce(sum(${invoices.totalAmount} - ${paid}), 0)::bigint`,
+      lateN: sql<number>`count(*) filter (where ${late})::int`,
+      lateOwed: sql<number>`coalesce(sum(${invoices.totalAmount} - ${paid}) filter (where ${late}), 0)::bigint`,
+      nextDue: sql<string | null>`min(${invoices.dueAt}) filter (where not (${late}))`,
+    })
+    .from(invoices)
+    .leftJoin(loads, eq(loads.id, invoices.loadId))
+    .leftJoin(brokers, eq(brokers.id, loads.brokerId))
+    .where(and(eq(invoices.orgId, s.ctx.orgId), eq(invoices.status, 'sent')))
+    .groupBy(brokers.name);
+  return rows
+    .map((r) => ({
+      brokerName: r.brokerName ?? null,
+      invoiceCount: Number(r.n),
+      owedCents: Number(r.owed),
+      pastDueCount: Number(r.lateN),
+      pastDueOwedCents: Number(r.lateOwed),
+      nextDueAt: r.nextDue ? new Date(r.nextDue).toISOString() : null,
+    }))
+    .sort((a, b) => b.owedCents - a.owedCents);
+}
+
+/**
  * Invoice line items by code (detention, lumper, layover...) on invoices
  * created in `[from, to)`, void ones left out. One row per code.
  */

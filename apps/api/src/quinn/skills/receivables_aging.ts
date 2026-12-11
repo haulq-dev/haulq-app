@@ -1,6 +1,6 @@
 /** Wraps `receivablesAging`: money owed on sent invoices, by how late it is. */
 
-import { openBalanceSummary, receivablesAging } from '@haulq/db';
+import { openBalanceByBroker, openBalanceSummary, receivablesAging } from '@haulq/db';
 import { z } from 'zod';
 import { dollars } from './shape.ts';
 import { ALL_PLANS, defineSkill, OFFICE_ROLES } from './types.ts';
@@ -10,7 +10,8 @@ export default defineSkill({
   description:
     'Money still owed on sent, unpaid invoices, in buckets: current, 1-30, 31-60, 61-90 and over 90 days ' +
     'past due, with count and invoice total for each, plus what is still owed after partial payments, ' +
-    'overall and for past-due invoices. Quote these totals; don\'t add up or net invoices yourself. ' +
+    'overall and for past-due invoices, and byBroker: each broker\'s still-owed balance, its past-due part ' +
+    'and the next due date of its invoices not yet due. Quote these totals; don\'t add up or net invoices yourself. ' +
     'Use for "who owes me", "how much is past due".',
   input: z.object({}),
   roles: OFFICE_ROLES,
@@ -18,7 +19,7 @@ export default defineSkill({
   mode: 'read',
   status: 'Checking what you\'re owed…',
   async run(s) {
-    const [buckets, open] = await Promise.all([receivablesAging(s), openBalanceSummary(s)]);
+    const [buckets, open, perBroker] = await Promise.all([receivablesAging(s), openBalanceSummary(s), openBalanceByBroker(s)]);
     return {
       // Buckets are invoice totals. Partial payments are only in the lines below.
       buckets: buckets.map((b) => ({ bucket: b.bucket, count: b.count, invoiceTotalUsd: dollars(b.totalCents) })),
@@ -37,6 +38,16 @@ export default defineSkill({
         invoiceTotalUsd: dollars(open.billedCents - open.pastDue.billedCents),
         stillOwedUsd: dollars(open.owedCents - open.pastDue.owedCents),
       },
+      // Largest balance first. Per-broker lines come from here, never from adding invoices up.
+      byBroker: perBroker.map((b) => ({
+        broker: b.brokerName ?? 'No broker',
+        invoices: b.invoiceCount,
+        stillOwedUsd: dollars(b.owedCents),
+        pastDueInvoices: b.pastDueCount,
+        pastDueStillOwedUsd: dollars(b.pastDueOwedCents),
+        notYetDueStillOwedUsd: dollars(b.owedCents - b.pastDueOwedCents),
+        nextDueDate: b.nextDueAt ? b.nextDueAt.slice(0, 10) : null,
+      })),
     };
   },
 });

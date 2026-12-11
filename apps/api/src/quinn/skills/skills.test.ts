@@ -243,6 +243,15 @@ const SHAPES: Record<string, (o: Record<string, any>) => void> = {
     // The sample's four past-due invoices: $2,250 billed, $225 paid on invoice 26.
     assert.deepEqual(o.pastDue, { invoices: 4, invoiceTotalUsd: 2250, stillOwedUsd: 2025 });
     assert.deepEqual(o.notYetDue, { invoices: 9, invoiceTotalUsd: 5025, stillOwedUsd: 5025 });
+    // Per broker, largest balance first, adding back up to the totals above.
+    const sum = (k: string) => Math.round(o.byBroker.reduce((t: number, b: Record<string, number>) => t + b[k]!, 0) * 100) / 100;
+    assert.equal(sum('invoices'), 13);
+    assert.equal(sum('stillOwedUsd'), o.stillOwedUsd);
+    assert.equal(sum('pastDueStillOwedUsd'), 2025);
+    const bluestem = o.byBroker[0];
+    assert.equal(bluestem.broker, 'Bluestem Transport Solutions');
+    assert.deepEqual([bluestem.invoices, bluestem.pastDueInvoices, bluestem.pastDueStillOwedUsd], [4, 2, 1525]);
+    assert.match(bluestem.nextDueDate, /^\d{4}-\d{2}-\d{2}$/);
   },
   revenue_by(o) {
     assert.equal(o.groupedBy, 'broker');
