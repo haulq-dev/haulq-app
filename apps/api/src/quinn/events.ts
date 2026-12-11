@@ -14,6 +14,8 @@
  *   tool_status   around each skill call. `{ toolUseId, tool, label, state }`,
  *                 state 'running' then 'done' or 'error'. `label` is
  *                 user-facing ("Checking invoices…").
+ *   followups     at most once, just before `done`. `{ suggestions }`: up to
+ *                 three next questions, shown as chips. Often absent.
  *   done          once, last, on success. `{ messageId, conversationId,
  *                 stopReason, credits, creditsAvailable }`. `messageId` is the
  *                 answer to send thumbs up/down for. `stopReason` is the
@@ -40,6 +42,7 @@ export type QuinnEvent =
       label: string;
       state: 'running' | 'done' | 'error';
     }
+  | { type: 'followups'; suggestions: string[] }
   | {
       type: 'done';
       messageId: string;

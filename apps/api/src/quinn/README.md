@@ -43,6 +43,7 @@ Request body: `{ question, entryPoint?: 'chat', conversationId?: uuid }`. Each e
 | `conversation` | First | `conversationId, questionId, model, entryPoint` |
 | `text` | Any number of times | `delta` |
 | `tool_status` | Around each skill call | `toolUseId, tool, label` ("Checking invoices…"), `state`: running, done or error |
+| `followups` | At most once, before `done` | `suggestions`: up to three next questions for chips. Absent when Quinn didn't offer any |
 | `done` | Last, on success | `messageId, conversationId, stopReason, credits, creditsAvailable` |
 | `error` | Last, instead of `done` | `code`: insufficient_credits, daily_limit or quinn_unavailable; `explanation`. Nothing was charged. |
 
@@ -59,7 +60,7 @@ A skill is one file, `skills/<name>.ts`, that default-exports `defineSkill({ nam
 - `run` returns plain data: dollars rather than cents, and ISO dates. Throw `SkillError` for things the model should read, such as "No load 99999".
 - `mode: 'write'` skills are refused until the Phase 2.2 approval flow exists.
 - `toolsFor(role, plan)` builds the strict tools, sorted by name. `runSkill()` re-checks role and plan and validates the input.
-- 1.7's `suggest_followups` client tool goes through the same registry, with `strict: true`. Never force it with `tool_choice`.
+- The `suggest_followups` client tool is not a skill. It lives in `followups.ts`, and `loop.ts` adds it to every route's tools. It is never forced with `tool_choice`.
 
 ## Credits (`@haulq/db`)
 

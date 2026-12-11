@@ -935,6 +935,33 @@ export const eventCatalog = {
       `(${p.modelCalls} model ${p.modelCalls === 1 ? 'call' : 'calls'} on ${p.model}).`,
   }),
 
+  /** The once-a-week marker, written before the digest's model call. */
+  'quinn.digest_claimed': define<{ week: string }>({
+    subjectType: 'org',
+    describe: (p) => `Started the weekly Quinn digest for the week of ${p.week}.`,
+  }),
+
+  /** What the digest's model call did and cost us. The carrier is charged nothing. */
+  'quinn.digest': define<{
+    week: string;
+    outcome: 'sent' | 'rejected' | 'failed';
+    emails: number;
+    model: string;
+    inputTokens: number;
+    outputTokens: number;
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+    costMicros: number;
+  }>({
+    subjectType: 'org',
+    describe: (p) =>
+      p.outcome === 'sent'
+        ? `Emailed the weekly Quinn digest to ${p.emails} ${p.emails === 1 ? 'person' : 'people'}.`
+        : p.outcome === 'rejected'
+          ? "Dropped the weekly Quinn digest: its wording didn't pass the figures check."
+          : "Couldn't email the weekly Quinn digest.",
+  }),
+
   'credits.granted': define<{ source: string; credits: number; expiresAt: string | null }>({
     subjectType: 'credit_lot',
     describe: (p) =>

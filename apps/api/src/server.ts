@@ -83,6 +83,7 @@ import { truckRoutes } from './routes/trucks.ts';
 import { quinnRoutes } from './routes/quinn.ts';
 import { createQuinnModelClient, type QuinnModelClient } from './quinn/client.ts';
 import { startQuinnHoldSweeper } from './quinn/hold-sweeper.ts';
+import { startQuinnDigestLoop } from './quinn/digest-loop.ts';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -297,6 +298,16 @@ export async function buildServer(
   app.decorate('pushSender', pushSender);
   app.decorate('quinnClient', env.QUINN_ENABLED ? (options.quinnClient ?? createQuinnModelClient()) : undefined);
   if (env.QUINN_ENABLED) startQuinnHoldSweeper(app);
+  if (env.QUINN_DIGEST_ENABLED) {
+    const digest = startQuinnDigestLoop({
+      db,
+      client: app.quinnClient ?? options.quinnClient ?? createQuinnModelClient(),
+      mailer,
+      webOrigin: env.WEB_ORIGIN,
+      log: app.log,
+    });
+    app.addHook('onClose', () => digest.stop());
+  }
 
   startOutboxRunner(app, {
     groups: buildOutboxGroups({

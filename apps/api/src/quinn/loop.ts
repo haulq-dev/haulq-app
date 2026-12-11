@@ -20,6 +20,12 @@
  * release the hold and charge nothing. A completed refusal is stored and
  * charged for the tokens it used.
  *
+ * `suggest_followups` (`followups.ts`) is on every route. It costs no round
+ * against the cap, and a response that only calls it ends the question with no
+ * further model call: its `tool_result` is stored and goes out with the next
+ * question. The one exception is a response with the tool call but no answer
+ * text, which gets one more call so the user isn't left with only chips.
+ *
  * Request shape on every call: tools sorted by name (strict), system prompt,
  * playbook with the cache breakpoint, plus automatic caching on the growing
  * conversation; `thinking: adaptive`; explicit `effort`; `tool_choice` never
@@ -44,6 +50,7 @@ import {
 } from '@haulq/db';
 import type { QuinnModelClient, QuinnStreamParams } from './client.ts';
 import type { QuinnEvent } from './events.ts';
+import { FOLLOWUPS_RESULT, FOLLOWUPS_TOOL, FOLLOWUPS_TOOL_NAME, followupsFrom } from './followups.ts';
 import { costOfCall, creditsForCost, type CallCost } from './pricing.ts';
 import { PLAYBOOK, SYSTEM_PROMPT, userContext } from './prompt.ts';
 import { routeFor, type EntryPoint, type Route } from './router.ts';
@@ -192,7 +199,10 @@ export async function askQuinn(
   const turns: Array<{ param: MessageParam; message?: Anthropic.Beta.BetaMessage; cost?: CallCost }> = [
     { param: userTurn },
   ];
-  const tools = toolsFor(input.role, input.plan);
+  // Sorted by name, so the cached prefix is identical from call to call.
+  const tools = [...toolsFor(input.role, input.plan), FOLLOWUPS_TOOL].sort((a, b) => a.name.localeCompare(b.name));
+  let followups: string[] = [];
+  let askedForAnswer = false;
   let rounds = 0;
   let stopReason = 'end_turn';
   let last: Anthropic.Beta.BetaMessage | undefined;
@@ -223,7 +233,22 @@ export async function askQuinn(
         closeOpenToolUses(message, turns, 'Not run: the request was cut off.');
         break;
       }
+      const calls = message.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
+      for (const call of calls) {
+        if (call.name === FOLLOWUPS_TOOL_NAME) followups = followupsFrom(call.input);
+      }
       if (stopReason !== 'tool_use') break;
+
+      if (calls.every((c) => c.name === FOLLOWUPS_TOOL_NAME)) {
+        turns.push({ param: { role: 'user', content: calls.map(followupsResult) } });
+        const answered = message.content.some((b) => b.type === 'text' && b.text.trim() !== '');
+        if (answered || askedForAnswer) {
+          stopReason = 'end_turn';
+          break;
+        }
+        askedForAnswer = true;
+        continue;
+      }
 
       if (rounds >= MAX_TOOL_ROUNDS) {
         stopReason = 'tool_round_limit';
@@ -233,8 +258,9 @@ export async function askQuinn(
       }
       rounds++;
 
-      const calls = message.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
-      const results = await Promise.all(calls.map((call) => runTool(call, input, emit)));
+      const results = await Promise.all(
+        calls.map((call) => (call.name === FOLLOWUPS_TOOL_NAME ? followupsResult(call) : runTool(call, input, emit))),
+      );
       turns.push({ param: { role: 'user', content: results } });
     }
   } catch (err) {
@@ -294,6 +320,11 @@ export async function askQuinn(
   });
 
   const balance = await creditBalance(s);
+  // After the charge, so chips never show under an answer that failed. A
+  // refused or cut-off answer gets none.
+  if (followups.length > 0 && stopReason !== 'refusal' && stopReason !== 'max_tokens') {
+    emit({ type: 'followups', suggestions: followups });
+  }
   emit({
     type: 'done',
     messageId,
@@ -303,6 +334,10 @@ export async function askQuinn(
     creditsAvailable: balance.available,
   });
   return { ok: true, conversationId, messageId, stopReason, credits };
+}
+
+function followupsResult(call: Anthropic.Beta.BetaToolUseBlock): ToolResult {
+  return { type: 'tool_result', tool_use_id: call.id, content: FOLLOWUPS_RESULT };
 }
 
 /** Run one requested tool, emitting status, and return its `tool_result`. */
