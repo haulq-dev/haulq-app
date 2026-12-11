@@ -21,11 +21,15 @@ describe('actionItems', () => {
   it('merges uninvoiced loads and overdue invoices, worst first', () => {
     const items = actionItems({
       deliveredNotInvoiced: [{ loadId: 'L1', reference: 1042, brokerName: 'TQL', daysSinceDelivered: 3 }],
-      overdueInvoices: [{ invoiceId: 'I1', reference: 1001, loadReference: 1030, brokerName: null, totalCents: 240_000, daysOverdue: 12 }],
+      overdueInvoices: [
+        { invoiceId: 'I1', reference: 1001, loadReference: 1030, brokerName: null, totalCents: 240_000, daysOverdue: 12 },
+        { invoiceId: 'I2', reference: 1002, loadReference: 1031, brokerName: null, totalCents: 37_500, owedCents: 15_000, daysOverdue: 22 },
+      ],
     });
-    assert.deepEqual(items.map((i) => i.key), ['inv-I1', 'load-L1']);
-    assert.equal(items[0]!.text, 'Invoice 1001 for load 1030, $2,400, 12 days past due.');
-    assert.equal(items[1]!.text, 'Load 1042 (TQL) delivered 3 days ago, not invoiced.');
+    assert.deepEqual(items.map((i) => i.key), ['inv-I2', 'inv-I1', 'load-L1']);
+    assert.equal(items[0]!.text, 'Invoice 1002 for load 1031, $150 still owed of $375, 22 days past due.');
+    assert.equal(items[1]!.text, 'Invoice 1001 for load 1030, $2,400, 12 days past due.');
+    assert.equal(items[2]!.text, 'Load 1042 (TQL) delivered 3 days ago, not invoiced.');
   });
 });
 

@@ -57,6 +57,8 @@ export interface OverdueInvoice {
   loadReference: number;
   brokerName: string | null;
   totalCents: number;
+  /** Still owed after partial payments. Absent from APIs older than 2026-12. */
+  owedCents?: number;
   daysOverdue: number;
 }
 
@@ -79,6 +81,10 @@ export const INSIGHT_WINDOWS = [30, 90, 180, 365] as const;
 /** Whole dollars for headline figures: `$12,480`. */
 export const wholeDollars = (cents: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(cents / 100);
+
+/** " still owed of $375" when a partial payment came in, else nothing. */
+export const owedNote = (r: { totalCents: number; owedCents?: number }) =>
+  r.owedCents !== undefined && r.owedCents < r.totalCents ? ` still owed of ${wholeDollars(r.totalCents)}` : '';
 
 /** Per-mile figures keep their cents: `$1.94`, or `—` when there's nothing to divide. */
 export const perMile = (cents: number | null) => (cents === null ? '—' : `$${(cents / 100).toFixed(2)}`);
@@ -120,7 +126,7 @@ export function actionItems(queue: ActionQueue): ActionItem[] {
         key: `inv-${r.invoiceId}`,
         urgency: r.daysOverdue,
         invoiceId: r.invoiceId,
-        text: `Invoice ${r.reference} for load ${r.loadReference}${broker(r.brokerName)}, ${wholeDollars(r.totalCents)}, ${days(r.daysOverdue)} past due.`,
+        text: `Invoice ${r.reference} for load ${r.loadReference}${broker(r.brokerName)}, ${wholeDollars(r.owedCents ?? r.totalCents)}${owedNote(r)}, ${days(r.daysOverdue)} past due.`,
       }),
     ),
   ].sort((a, b) => b.urgency - a.urgency);

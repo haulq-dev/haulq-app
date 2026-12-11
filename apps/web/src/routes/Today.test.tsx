@@ -80,7 +80,7 @@ describe('Today', () => {
       '/v1/insights': {
         actionQueue: {
           deliveredNotInvoiced: [{ loadId: 'L9', reference: 4412, brokerName: 'Lakeshore', daysSinceDelivered: 3 }],
-          overdueInvoices: [{ invoiceId: 'I1', reference: 1088, loadReference: 4398, brokerName: 'Redbud', totalCents: 110_000, daysOverdue: 36 }],
+          overdueInvoices: [{ invoiceId: 'I1', reference: 1088, loadReference: 4398, brokerName: 'Redbud', totalCents: 110_000, owedCents: 40_000, daysOverdue: 36 }],
         },
       },
     });
@@ -92,6 +92,8 @@ describe('Today', () => {
     expect(screen.queryByText('Load 4418')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Invoice it' })).toHaveAttribute('href', '/loads/L9');
     expect(screen.getByText('36 days past due')).toBeInTheDocument();
+    // A partial payment came in: the row leads with what is still owed.
+    expect(screen.getByText(/\$400\.00 still owed of \$1,100\.00/)).toBeInTheDocument();
     expect(screen.queryByText(/Nothing needs you right now/)).not.toBeInTheDocument();
   });
 

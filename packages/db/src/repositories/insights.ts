@@ -187,7 +187,10 @@ export interface OverdueInvoice {
   loadId: string;
   loadReference: number;
   brokerName: string | null;
+  /** What was billed. */
   totalCents: number;
+  /** Still owed: the total less any partial payments. Equal to `totalCents` when nothing came in. */
+  owedCents: number;
   dueAt: string;
   daysOverdue: number;
 }
@@ -245,6 +248,7 @@ export async function actionQueue(s: Scope): Promise<ActionQueue> {
       loadReference: loads.reference,
       brokerName: brokers.name,
       totalCents: invoices.totalAmount,
+      paidCents: sql<number>`coalesce((select sum(p.payment_amount) from payments p where p.invoice_id = ${invoices.id}), 0)::bigint`,
       dueAt: invoices.dueAt,
     })
     .from(invoices)
@@ -277,6 +281,7 @@ export async function actionQueue(s: Scope): Promise<ActionQueue> {
       loadReference: r.loadReference,
       brokerName: r.brokerName,
       totalCents: Number(r.totalCents),
+      owedCents: Number(r.totalCents) - Number(r.paidCents),
       dueAt: r.dueAt!.toISOString(),
       daysOverdue: days(r.dueAt!),
     })),

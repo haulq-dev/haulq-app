@@ -22,7 +22,6 @@
 import {
   actionQueue,
   findDetentionCandidates,
-  paidSoFarByInvoice,
   getLoad,
   listDocuments,
   listHiddenNudgeIds,
@@ -94,8 +93,7 @@ async function uninvoicedAndOverdue(s: Scope): Promise<Nudge[]> {
     const newest = overdue[overdue.length - 1]!;
     // Still owed, not invoice totals: a partial payment comes off, so the
     // figure here matches what Quinn says when the nudge is tapped.
-    const paid = await paidSoFarByInvoice(s, overdue.map((i) => i.invoiceId));
-    const total = overdue.reduce((sum, i) => sum + i.totalCents - (paid.get(i.invoiceId) ?? 0), 0);
+    const total = overdue.reduce((sum, i) => sum + i.owedCents, 0);
     const one = overdue.length === 1;
     nudges.push({
       id: `overdue:${newest.invoiceId}`,

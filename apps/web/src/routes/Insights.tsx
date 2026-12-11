@@ -216,7 +216,11 @@ function ActionQueueCard({ queue }: { queue: ActionQueue }) {
         <>
           <span>
             Invoice {row.reference} for load {row.loadReference}
-            {row.brokerName ? ` (${row.brokerName})` : ''} is {money(row.totalCents)},{' '}
+            {row.brokerName ? ` (${row.brokerName})` : ''}{' '}
+            {row.owedCents !== undefined && row.owedCents < row.totalCents
+              ? `has ${money(row.owedCents)} of ${money(row.totalCents)} still owed`
+              : `is ${money(row.totalCents)}`}
+            ,{' '}
             {row.daysOverdue} days past due.
           </span>
           <Link to="/pay" className="hq-btn hq-btn-ghost shrink-0 text-xs">

@@ -185,7 +185,10 @@ export function TodayScreen({ role, optionalLeft }: { role: string | undefined; 
           <span className="text-slate">
             {' '}
             · load {row.loadReference}
-            {row.brokerName ? ` · ${row.brokerName}` : ''} · {formatCents(row.totalCents)}
+            {row.brokerName ? ` · ${row.brokerName}` : ''} · {formatCents(row.owedCents ?? row.totalCents)}
+            {row.owedCents !== undefined && row.owedCents < row.totalCents
+              ? ` still owed of ${formatCents(row.totalCents)}`
+              : ''}
           </span>{' '}
           <span className="text-bad">{row.daysOverdue} days past due</span>
         </>

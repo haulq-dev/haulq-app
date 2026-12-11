@@ -82,6 +82,10 @@ suite('seedQuinnSample', () => {
     const q = await actionQueue(s);
     assert.ok(q.deliveredNotInvoiced.length > 0, 'delivered but not invoiced');
     assert.ok(q.overdueInvoices.length > 0, 'overdue invoices');
+    // Invoice 26 is short-paid: $375 billed, $225 in, $150 still owed.
+    const shortPaid = q.overdueInvoices.find((i) => i.reference === 26)!;
+    assert.deepEqual([shortPaid.totalCents, shortPaid.owedCents], [37_500, 15_000]);
+    assert.ok(q.overdueInvoices.filter((i) => i.reference !== 26).every((i) => i.owedCents === i.totalCents));
     assert.ok(q.deliveredNotInvoiced.every((d) => d.daysSinceDelivered >= 7));
     assert.deepEqual(
       q.deliveredNotInvoiced.map((d) => d.reference).sort((a, b) => a - b),

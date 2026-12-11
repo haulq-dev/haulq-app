@@ -30,7 +30,6 @@ import {
   insightsSummary,
   listAllMembers,
   listDigestOrgs,
-  paidSoFarByInvoice,
   recordEvent,
   type ActionQueue,
   type Database,
@@ -84,12 +83,12 @@ export function digestFigures(r: InsightsSummary, q: ActionQueue): string[] {
   for (const l of q.deliveredNotInvoiced.slice(0, LIST_LIMIT)) {
     lines.push(`- Load ${l.reference}, ${l.brokerName ?? 'no broker'}, delivered ${days(l.daysSinceDelivered)} ago`);
   }
-  const overdueCents = q.overdueInvoices.reduce((sum, i) => sum + i.totalCents, 0);
+  const overdueCents = q.overdueInvoices.reduce((sum, i) => sum + i.owedCents, 0);
   lines.push(`Overdue invoices: ${q.overdueInvoices.length}, ${money(overdueCents)} still owed`);
   for (const i of q.overdueInvoices.slice(0, LIST_LIMIT)) {
     lines.push(
       `- Invoice ${i.reference} (load ${i.loadReference}), ${i.brokerName ?? 'no broker'}, ` +
-        `${money(i.totalCents)} owed, ${days(i.daysOverdue)} overdue`,
+        `${money(i.owedCents)} owed, ${days(i.daysOverdue)} overdue`,
     );
   }
   return lines;
@@ -181,14 +180,9 @@ export async function sendDigest(deps: DigestDeps, org: { id: string; name: stri
   }
   if (!(await claimQuinnDigest(s, week))) return 'already_done';
 
-  // Overdue amounts are what is still owed: partial payments come off, the
-  // same figure the Today nudge and Quinn's answers use.
-  const paid = await paidSoFarByInvoice(s, queue.overdueInvoices.map((i) => i.invoiceId));
-  const owedQueue = {
-    ...queue,
-    overdueInvoices: queue.overdueInvoices.map((i) => ({ ...i, totalCents: i.totalCents - (paid.get(i.invoiceId) ?? 0) })),
-  };
-  const figures = digestFigures(insights, owedQueue);
+  // Overdue amounts are what is still owed (owedCents): partial payments
+  // come off, the same figure Today and Quinn's answers use.
+  const figures = digestFigures(insights, queue);
   const params = buildDigestParams(figures);
   const message = await deps.client.stream(params).finalMessage();
   const cost = costOfCall(message.model, message.usage);
