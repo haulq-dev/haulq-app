@@ -218,3 +218,17 @@ describe('disclaimer', () => {
     expect(screen.getByText('Quinn is AI and can make mistakes. It reads your HaulQ data to answer.')).toBeInTheDocument();
   });
 });
+
+describe('opened from a nudge', () => {
+  it('fills the question from ?q= but does not send it', async () => {
+    world();
+    window.history.pushState({}, '', '/quinn?q=Which%20invoices%20are%20past%20due%3F');
+    try {
+      renderScreen(<QuinnScreen />);
+      expect(await screen.findByRole('textbox', { name: 'Your question' })).toHaveValue('Which invoices are past due?');
+      expect(authedFetch).not.toHaveBeenCalled();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+});

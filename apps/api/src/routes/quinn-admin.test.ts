@@ -13,6 +13,7 @@ import {
   destroyTestUser,
   grantCredits,
   placeHold,
+  recordEvent,
   settleHold,
   testScope,
   type Scope,
@@ -99,6 +100,11 @@ suite('quinn 1.5 routes', () => {
       costMicros: 11_000,
       stopReason: 'end_turn',
     });
+    // A weekly digest HaulQ paid for (1.7): its cost shows separately from questions.
+    await recordEvent({ db: app.db, ctx: { orgId, actor: { type: 'agent', model: 'claude-haiku-5-5' }, correlationId: crypto.randomUUID() } }, 'quinn.digest', {
+      subjectId: orgId,
+      payload: { week: '2026-W50', outcome: 'sent', emails: 1, model: 'claude-haiku-5-5', inputTokens: 2000, outputTokens: 300, cacheReadTokens: 0, cacheWriteTokens: 0, costMicros: 350 },
+    });
   });
 
   after(async () => {
@@ -121,6 +127,8 @@ suite('quinn 1.5 routes', () => {
       adjustmentCredits: 0,
       creditsUsed: 2,
       aiCostUsd: 0.011,
+      digests: 1,
+      digestCostUsd: 0.00035,
     });
     const rows = body.spend.filter((r: { orgId: string }) => r.orgId === orgId);
     assert.equal(rows.length, 1);
@@ -131,6 +139,7 @@ suite('quinn 1.5 routes', () => {
     assert.equal(rows[0].outputTokens, 500);
     assert.equal(rows[0].aiCostUsd, 0.011);
     assert.ok(body.totals.creditsUsed >= 2);
+    assert.ok(body.totals.digests >= 1);
   });
 
   it('refuses a missing or wrong password, and a tenant login', async () => {

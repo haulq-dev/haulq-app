@@ -8,7 +8,7 @@
  * only; there is no admin screen.
  */
 
-import { quinnCreditTotals, quinnSpendByDay } from '@haulq/db';
+import { quinnCreditTotals, quinnDigestCosts, quinnSpendByDay } from '@haulq/db';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -27,7 +27,11 @@ interface OrgTotals {
   planCreditsGranted: number;
   adjustmentCredits: number;
   creditsUsed: number;
+  /** Cost of answering questions (charged to the carrier in credits). */
   aiCostUsd: number;
+  /** Weekly digests sent, and their cost, which HaulQ absorbs (1.7). */
+  digests: number;
+  digestCostUsd: number;
 }
 
 export async function quinnAdminRoutes(app: FastifyInstance) {
@@ -59,16 +63,17 @@ export async function quinnAdminRoutes(app: FastifyInstance) {
       since.setUTCHours(0, 0, 0, 0);
       since.setUTCDate(since.getUTCDate() - (request.query.days - 1));
 
-      const [spend, credits] = await Promise.all([
+      const [spend, credits, digests] = await Promise.all([
         quinnSpendByDay(app.db, since),
         quinnCreditTotals(app.db, since),
+        quinnDigestCosts(app.db, since),
       ]);
 
-      const byOrg = new Map<string, OrgTotals & { micros: number }>();
+      const byOrg = new Map<string, OrgTotals & { micros: number; digestMicros: number }>();
       const orgTotals = (orgId: string, orgName: string) => {
         let t = byOrg.get(orgId);
         if (!t) {
-          t = { orgId, orgName, creditsSold: 0, planCreditsGranted: 0, adjustmentCredits: 0, creditsUsed: 0, aiCostUsd: 0, micros: 0 };
+          t = { orgId, orgName, creditsSold: 0, planCreditsGranted: 0, adjustmentCredits: 0, creditsUsed: 0, aiCostUsd: 0, digests: 0, digestCostUsd: 0, micros: 0, digestMicros: 0 };
           byOrg.set(orgId, t);
         }
         return t;
@@ -82,10 +87,16 @@ export async function quinnAdminRoutes(app: FastifyInstance) {
         else t.adjustmentCredits += c.amount;
       }
       for (const r of spend) orgTotals(r.orgId, r.orgName).micros += r.costMicros;
+      // Digest rows carry no org name; an org with no other Quinn activity in the window shows its id.
+      for (const d of digests) {
+        const t = orgTotals(d.orgId, byOrg.get(d.orgId)?.orgName ?? d.orgId);
+        t.digests += d.digests;
+        t.digestMicros += d.costMicros;
+      }
 
       const orgList: OrgTotals[] = [...byOrg.values()]
-        .sort((a, b) => b.micros - a.micros)
-        .map(({ micros, ...t }) => ({ ...t, aiCostUsd: usd(micros) }));
+        .sort((a, b) => b.micros + b.digestMicros - (a.micros + a.digestMicros))
+        .map(({ micros, digestMicros, ...t }) => ({ ...t, aiCostUsd: usd(micros), digestCostUsd: usd(digestMicros) }));
       const sum = (pick: (t: OrgTotals) => number) => orgList.reduce((n, t) => n + pick(t), 0);
 
       reply.header('cache-control', 'no-store');
@@ -98,6 +109,8 @@ export async function quinnAdminRoutes(app: FastifyInstance) {
           adjustmentCredits: sum((t) => t.adjustmentCredits),
           creditsUsed: sum((t) => t.creditsUsed),
           aiCostUsd: usd(spend.reduce((n, r) => n + r.costMicros, 0)),
+          digests: sum((t) => t.digests),
+          digestCostUsd: usd(digests.reduce((n, d) => n + d.costMicros, 0)),
         },
         orgs: orgList,
         spend: spend.map(({ costMicros, ...r }) => ({ ...r, aiCostUsd: usd(costMicros) })),

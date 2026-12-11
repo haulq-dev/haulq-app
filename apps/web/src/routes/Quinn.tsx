@@ -146,7 +146,18 @@ export function QuinnScreen() {
   const queryClient = useQueryClient();
 
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [draft, setDraft] = useState('');
+  // A nudge links here as `/quinn?q=<question>` (1.6). Prefill the box but never
+  // send: sending costs credits, and anyone can write a link.
+  const [draft, setDraft] = useState(() => {
+    try {
+      let q = new URLSearchParams(window.location.search).get('q') ?? '';
+      // The router JSON-quotes a value that would otherwise parse as JSON (e.g. "1042").
+      if (q.startsWith('"')) q = String(JSON.parse(q));
+      return q.slice(0, 500);
+    } catch {
+      return '';
+    }
+  });
   const [busy, setBusy] = useState(false);
   const [outOfCredits, setOutOfCredits] = useState(false);
   const [feedbackError, setFeedbackError] = useState<unknown>(null);
