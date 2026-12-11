@@ -39,6 +39,7 @@ import { PayScreen } from './routes/Pay.tsx';
 import { ProfileScreen } from './routes/Profile.tsx';
 import { ProposalReviewScreen } from './routes/ProposalReview.tsx';
 import { ProposalsScreen } from './routes/Proposals.tsx';
+import { QuinnScreen } from './routes/Quinn.tsx';
 import { TimelineScreen } from './routes/Timeline.tsx';
 import { HomeScreen } from './routes/Today.tsx';
 import { TrackScreen } from './routes/Track.tsx';
@@ -225,6 +226,11 @@ const proposalReviewRoute = createRoute({
   path: '/proposals/$proposalId',
   component: ProposalReviewScreen,
 });
+const quinnRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/quinn',
+  component: QuinnScreen,
+});
 const deleteAccountRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/delete-account',
@@ -251,6 +257,7 @@ const routeTree = rootRoute.addChildren([
   autopilotRoute,
   proposalsRoute,
   proposalReviewRoute,
+  quinnRoute,
   deleteAccountRoute,
 ]);
 

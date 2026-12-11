@@ -424,6 +424,12 @@ const EnvSchema = z.object({
     .transform((v) => v === 'true'),
   /** Most credits one org can spend in a UTC day. A safety cap, not a price. */
   QUINN_DAILY_CREDITS_PER_ORG: z.coerce.number().int().min(1).default(1000),
+  /**
+   * HTTP Basic Auth for HaulQ's own `GET /v1/admin/quinn/costs`. It reports
+   * every org, so no tenant login can reach it. Unset, the route returns 503.
+   */
+  QUINN_ADMIN_USER: z.string().optional(),
+  QUINN_ADMIN_PASSWORD: z.string().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

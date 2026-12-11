@@ -9,7 +9,7 @@
 
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Scope } from '../context.ts';
-import { quinnConversations, quinnMessages } from '../schema/quinn.ts';
+import { creditLots, quinnConversations, quinnMessages } from '../schema/quinn.ts';
 
 export type QuinnConversation = typeof quinnConversations.$inferSelect;
 export type QuinnMessage = typeof quinnMessages.$inferSelect;
@@ -131,4 +131,19 @@ export async function setQuinnMessageFeedback(
     )
     .returning({ id: quinnMessages.id });
   return rows.length > 0;
+}
+
+/**
+ * The most recent month of plan credits, used or not: its size is what the
+ * low-balance warning measures against, and its expiry is when credits
+ * refresh. Undefined for an org that has never had a plan grant.
+ */
+export async function latestPlanLot(s: Scope): Promise<{ granted: number; expiresAt: Date | null } | undefined> {
+  const [row] = await s.db
+    .select({ granted: creditLots.granted, expiresAt: creditLots.expiresAt })
+    .from(creditLots)
+    .where(and(eq(creditLots.orgId, s.ctx.orgId), eq(creditLots.source, 'plan')))
+    .orderBy(desc(creditLots.createdAt))
+    .limit(1);
+  return row;
 }
