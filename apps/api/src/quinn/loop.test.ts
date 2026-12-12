@@ -186,6 +186,25 @@ suite('quinn loop', () => {
     await newOrg(500);
   });
 
+  it('QUINN_ORGS keeps Quinn to the orgs it names', async () => {
+    const build = (orgs: string) =>
+      buildServer(loadEnv({ ...process.env, NODE_ENV: 'test', DATABASE_URL: url!, QUINN_ENABLED: 'true', QUINN_ORGS: orgs, LOG_LEVEL: 'fatal' }), { quinnClient: new StubClient() });
+    const elsewhere = await build('00000000-0000-4000-8000-000000000000');
+    try {
+      const res = await elsewhere.inject({ method: 'GET', url: '/v1/quinn/balance', headers: headers() });
+      assert.equal(res.statusCode, 404);
+    } finally {
+      await elsewhere.close();
+    }
+    const here = await build(` 00000000-0000-4000-8000-000000000000 , ${orgId.toUpperCase()} `);
+    try {
+      const res = await here.inject({ method: 'GET', url: '/v1/quinn/balance', headers: headers() });
+      assert.equal(res.statusCode, 200);
+    } finally {
+      await here.close();
+    }
+  });
+
   it('end_turn: streams text and charges the question once', async () => {
     stub.queue({ content: [thinking('sig-a'), text('You have one load.')], stop: 'end_turn', usage: { input: 3000, output: 500 } });
     const { res, events } = await ask({ question: 'How many loads do I have?' });
@@ -509,4 +528,11 @@ describe('quinn flag', () => {
       await off.close();
     }
   });
+
+  it('reads TRUE in capitals as on', () => {
+    const env = loadEnv({ ...process.env, NODE_ENV: 'test', DATABASE_URL: url ?? 'postgres://x@localhost/x', QUINN_ENABLED: 'TRUE', QUINN_DIGEST_ENABLED: 'False' });
+    assert.equal(env.QUINN_ENABLED, true);
+    assert.equal(env.QUINN_DIGEST_ENABLED, false);
+  });
+
 });

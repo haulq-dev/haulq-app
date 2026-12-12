@@ -108,7 +108,7 @@ const loop = startOutboxLoop({
 });
 
 const digest = env.QUINN_DIGEST_ENABLED
-  ? startQuinnDigestLoop({ db, client: createQuinnModelClient(), mailer, webOrigin: env.WEB_ORIGIN, log })
+  ? startQuinnDigestLoop({ db, client: createQuinnModelClient(), mailer, webOrigin: env.WEB_ORIGIN, log, onlyOrgs: env.QUINN_ORGS })
   : undefined;
 
 log.info(

@@ -306,6 +306,7 @@ export async function buildServer(
       mailer,
       webOrigin: env.WEB_ORIGIN,
       log: app.log,
+      onlyOrgs: env.QUINN_ORGS,
     });
     app.addHook('onClose', () => digest.stop());
   }

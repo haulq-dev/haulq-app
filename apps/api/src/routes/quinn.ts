@@ -62,6 +62,11 @@ const FeedbackSchema = z.object({
 async function quinnCaller(request: FastifyRequest) {
   const s = await requireScope(request);
   requireRole(request, 'owner', 'dispatcher', 'accountant');
+  // Kept to some orgs (QUINN_ORGS): to everyone else, Quinn is switched off.
+  const only = request.server.env.QUINN_ORGS;
+  if (only && !only.has(s.ctx.orgId.toLowerCase())) {
+    throw new HttpError(404, 'not_found', 'Quinn is not available on this account.');
+  }
   const actor = s.ctx.actor;
   if (actor.type !== 'user') {
     throw new HttpError(403, 'forbidden', 'Quinn answers people, not other automations.');

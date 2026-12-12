@@ -9,6 +9,18 @@
 
 import { z } from 'zod';
 
+/**
+ * A Quinn on/off switch. Case doesn't matter: Doppler once held `TRUE`, which
+ * a strict 'true' check rejected, so the deploy failed and the old build kept
+ * serving.
+ */
+const quinnFlag = z
+  .string()
+  .default('false')
+  .transform((v) => v.trim().toLowerCase())
+  .pipe(z.enum(['true', 'false']))
+  .transform((v) => v === 'true');
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(3001),
@@ -422,10 +434,19 @@ const EnvSchema = z.object({
    * off, `/v1/quinn/*` is not registered and the hold sweeper doesn't run.
    * Needs `ANTHROPIC_API_KEY` (or an `ant auth login` profile) when on.
    */
-  QUINN_ENABLED: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((v) => v === 'true'),
+  QUINN_ENABLED: quinnFlag,
+  /**
+   * Optional: the org ids Quinn is on for, comma separated. Unset or empty,
+   * every org gets it. Any other org sees Quinn as switched off (404), and
+   * the weekly digest skips it. Used to keep Quinn to a demo org before launch.
+   */
+  QUINN_ORGS: z
+    .string()
+    .optional()
+    .transform((v) => {
+      const ids = (v ?? '').split(',').map((id) => id.trim().toLowerCase()).filter(Boolean);
+      return ids.length > 0 ? new Set(ids) : null;
+    }),
   /** Most credits one org can spend in a UTC day. A safety cap, not a price. */
   QUINN_DAILY_CREDITS_PER_ORG: z.coerce.number().int().min(1).default(1000),
   /**
@@ -433,10 +454,7 @@ const EnvSchema = z.object({
    * One model call per paying carrier per week, at our cost. Needs
    * `ANTHROPIC_API_KEY` and `POSTMARK_SERVER_TOKEN` to do anything real.
    */
-  QUINN_DIGEST_ENABLED: z
-    .enum(['true', 'false'])
-    .default('false')
-    .transform((v) => v === 'true'),
+  QUINN_DIGEST_ENABLED: quinnFlag,
   /**
    * HTTP Basic Auth for HaulQ's own `GET /v1/admin/quinn/costs`. It reports
    * every org, so no tenant login can reach it. Unset, the route returns 503.

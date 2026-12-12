@@ -162,6 +162,8 @@ export interface DigestDeps {
   webOrigin: string;
   log: RuntimeLog;
   now?: () => Date;
+  /** QUINN_ORGS: when set, only these orgs get a digest. */
+  onlyOrgs?: Set<string> | null;
 }
 
 export type DigestOutcome = 'sent' | 'rejected' | 'failed' | 'already_done' | 'nothing_to_say' | 'no_recipients';
@@ -225,6 +227,7 @@ export async function runDigestPass(deps: DigestDeps): Promise<{ sent: number; f
   let sent = 0;
   let failed = 0;
   for (const org of await listDigestOrgs(deps.db)) {
+    if (deps.onlyOrgs && !deps.onlyOrgs.has(org.id.toLowerCase())) continue;
     try {
       const outcome = await sendDigest(deps, org);
       if (outcome === 'sent') sent += 1;
