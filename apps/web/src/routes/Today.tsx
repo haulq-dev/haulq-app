@@ -14,6 +14,11 @@
  * Autopilot's approvals — gathered where they're seen first. Each section
  * shows only to roles that can act on it, and only when it has something in
  * it.
+ *
+ * Looks: each section is a summary card (an icon, the count in orange, what
+ * it is, one link to where it gets done) with its first few rows under it.
+ * Rounded and soft, after the mockup J's boss drew, like Quinn; the rest of
+ * the app stays square.
  */
 
 import {
@@ -34,7 +39,7 @@ import { useOrgs, useSession } from '../components/AuthGate.tsx';
 import { QuinnHomeButton } from '../components/QuinnHomeButton.tsx';
 import { QuinnNudges, useQuinnNudges } from '../components/QuinnNudges.tsx';
 import { useQuinnBalance } from '../lib/quinn.ts';
-import { Card, Empty, ErrorNote, useDocumentTitle } from '../components/ui.tsx';
+import { Empty, ErrorNote, useDocumentTitle } from '../components/ui.tsx';
 import { request, type OnboardingStatus } from '../lib/api.ts';
 import { pretty, type Load } from './Loads.tsx';
 import { OnboardingScreen } from './Onboarding.tsx';
@@ -67,24 +72,86 @@ interface Row {
   link: ReactNode;
 }
 
-function Section({ title, rows, more }: { title: string; rows: Row[]; more?: ReactNode }) {
-  if (rows.length === 0) return null;
+const CARD = 'overflow-hidden rounded-2xl border border-line/70 bg-white shadow-[0_1px_3px_rgba(15,46,78,0.06),0_8px_24px_-12px_rgba(15,46,78,0.12)]';
+
+/**
+ * One summary card. `count` is left out for a card that is a way in rather
+ * than a list (Review receivables). `rows` (optional) shows the first few
+ * under the summary.
+ */
+function SummaryCard({
+  icon,
+  count,
+  title,
+  description,
+  action,
+  rows = [],
+  tone = 'brand',
+}: {
+  icon: ReactNode;
+  count?: number;
+  title: string;
+  description: string;
+  action: ReactNode;
+  rows?: Row[];
+  tone?: 'brand' | 'bad';
+}) {
   return (
-    <Card title={title} action={<span className="num text-sm text-mute">{rows.length}</span>}>
-      <ul className="divide-y divide-line">
-        {rows.slice(0, VISIBLE).map((row) => (
-          <li key={row.key} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-            <span className="min-w-0">{row.text}</span>
-            <span className="shrink-0">{row.link}</span>
-          </li>
-        ))}
-      </ul>
-      {rows.length > VISIBLE && more && <div className="mt-3 text-sm">{more}</div>}
-    </Card>
+    <section className={CARD} aria-label={title}>
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 p-5 sm:flex-nowrap sm:items-center sm:gap-x-5">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl sm:h-12 sm:w-12 bg-wash text-ink" aria-hidden>
+          {icon}
+        </span>
+        <div className="min-w-0 flex-1 sm:border-l sm:border-line sm:pl-5">
+          {count !== undefined && (
+            <p className={`num font-display text-4xl leading-none font-semibold ${tone === 'bad' ? 'text-bad' : 'text-brand'}`}>
+              {count}
+            </p>
+          )}
+          <h2 className={`${count !== undefined ? 'mt-1 text-base sm:text-lg' : 'text-xl sm:text-2xl'} text-ink`}>{title}</h2>
+          <p className="mt-0.5 text-sm text-slate">{description}</p>
+        </div>
+        <span className="w-full shrink-0 sm:w-auto">{action}</span>
+      </div>
+      {rows.length > 0 && (
+        <ul className="divide-y divide-line/70 border-t border-line/70 bg-wash/40 px-5">
+          {rows.slice(0, VISIBLE).map((row) => (
+            <li key={row.key} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+              <span className="min-w-0">{row.text}</span>
+              <span className="shrink-0">{row.link}</span>
+            </li>
+          ))}
+          {rows.length > VISIBLE && (
+            <li className="py-2.5 text-xs text-mute">and {rows.length - VISIBLE} more</li>
+          )}
+        </ul>
+      )}
+    </section>
   );
 }
 
-const linkClass = 'hq-btn hq-btn-ghost text-xs';
+/** The card's one way through: "Create invoices →". */
+function CardLink({ to, search, children }: { to: string; search?: Record<string, string>; children: ReactNode }) {
+  return (
+    <Link
+      {...({ to, search } as unknown as { to: '/' })}
+      className="group inline-flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap text-ink hover:text-brand"
+    >
+      {children}
+      <span aria-hidden className="text-brand transition group-hover:translate-x-0.5">
+        →
+      </span>
+    </Link>
+  );
+}
+
+function greeting(now = new Date()): string {
+  const h = now.getHours();
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+}
+
+const linkClass =
+  'inline-flex items-center rounded-full border border-line bg-white px-3 py-1 text-xs font-medium text-ink transition hover:border-ink/30';
 
 export function TodayScreen({ role, optionalLeft }: { role: string | undefined; optionalLeft: number }) {
   useDocumentTitle('Today');
@@ -213,11 +280,14 @@ export function TodayScreen({ role, optionalLeft }: { role: string | undefined; 
     nudges.length === 0 &&
     proposalRows.length + otherPaperwork + unassignedRows.length + notInvoicedRows.length + overdueRows.length + waitingApprovals === 0;
 
+  const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-4xl space-y-5">
       <div>
+        <p className="text-lg text-slate">{greeting()}</p>
         <div className="flex items-center justify-between gap-4">
-          <h1 className="text-3xl">Today</h1>
+          <h1 className="text-5xl leading-tight">Today</h1>
           {showQuinn && <QuinnHomeButton count={nudges.length} />}
         </div>
         <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
@@ -236,56 +306,134 @@ export function TodayScreen({ role, optionalLeft }: { role: string | undefined; 
       <QuinnNudges nudges={nudges} />
 
       {waitingApprovals > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-l-2 border-brand bg-brand-50 px-4 py-3">
-          <span className="text-sm">
-            Autopilot has <span className="num font-semibold">{waitingApprovals}</span>{' '}
-            {waitingApprovals === 1 ? 'message' : 'messages'} waiting for your approval.
-          </span>
-          <Link to="/autopilot" className="hq-btn hq-btn-primary text-xs">
-            Review
-          </Link>
-        </div>
+        <SummaryCard
+          icon={<SparkIcon />}
+          count={waitingApprovals}
+          title={plural(waitingApprovals, 'message waiting for approval', 'messages waiting for approval')}
+          description="Autopilot drafted them; nothing goes out until you say so."
+          action={<CardLink to="/autopilot">Review</CardLink>}
+        />
       )}
 
-      <Section
-        title="Rate confirmations ready to become loads"
-        rows={proposalRows}
-        more={<Link to="/proposals" className="text-brand underline">All {proposalRows.length}</Link>}
-      />
+      {proposalRows.length > 0 && (
+        <SummaryCard
+          icon={<InboxIcon />}
+          count={proposalRows.length}
+          title={plural(proposalRows.length, 'rate confirmation ready', 'rate confirmations ready')}
+          description="Read from your inbox and ready to become loads."
+          action={<CardLink to="/proposals">Review them</CardLink>}
+          rows={proposalRows}
+        />
+      )}
+
+      {unassignedRows.length > 0 && (
+        <SummaryCard
+          icon={<TruckIcon />}
+          count={unassignedRows.length}
+          title="Loads nobody is running yet"
+          description="Booked or moving with no truck or driver on record."
+          action={<CardLink to="/loads">Open loads</CardLink>}
+          rows={unassignedRows}
+        />
+      )}
+
+      {notInvoicedRows.length > 0 && (
+        <SummaryCard
+          icon={<InvoiceIcon />}
+          count={notInvoicedRows.length}
+          title="Delivered, not invoiced"
+          description="Loads are delivered and ready for invoicing."
+          action={<CardLink to="/insights">Create invoices</CardLink>}
+          rows={notInvoicedRows}
+        />
+      )}
+
+      {overdueRows.length > 0 && (
+        <SummaryCard
+          icon={<ClockIcon />}
+          count={overdueRows.length}
+          tone="bad"
+          title="Overdue invoices"
+          description="Past their due date with money still owed."
+          action={<CardLink to="/pay" search={{ status: 'sent' }}>Chase payment</CardLink>}
+          rows={overdueRows}
+        />
+      )}
 
       {otherPaperwork > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border border-line bg-white px-5 py-3">
-          <span className="text-sm">
-            <span className="num font-semibold">{otherPaperwork}</span>{' '}
-            {otherPaperwork === 1 ? 'document isn’t' : 'documents aren’t'} on a load yet.
-          </span>
-          <Link to="/documents" className={linkClass}>
-            Open Documents
-          </Link>
-        </div>
+        <SummaryCard
+          icon={<FileIcon />}
+          count={otherPaperwork}
+          title={plural(otherPaperwork, 'unassigned document', 'unassigned documents')}
+          description={`${otherPaperwork} ${plural(otherPaperwork, 'document isn’t', 'documents aren’t')} on a load yet.`}
+          action={<CardLink to="/documents">Assign documents</CardLink>}
+        />
       )}
 
-      <Section
-        title="Loads nobody is running yet"
-        rows={unassignedRows}
-        more={<Link to="/loads" className="text-brand underline">Open Loads</Link>}
-      />
-      <Section
-        title="Delivered, not invoiced"
-        rows={notInvoicedRows}
-        more={<Link to="/insights" className="text-brand underline">All {notInvoicedRows.length} in Insights</Link>}
-      />
-      <Section
-        title="Overdue invoices"
-        rows={overdueRows}
-        more={<Link to="/pay" search={{ status: 'sent' }} className="text-brand underline">All sent invoices</Link>}
-      />
+      {money && (
+        <SummaryCard
+          icon={<ChartIcon />}
+          title="Review receivables"
+          description="See open invoices, aging and next actions."
+          action={<CardLink to="/pay">Open receivables</CardLink>}
+        />
+      )}
 
       {nothing && (
-        <Card>
+        <section className={`${CARD} p-5`}>
           <Empty>Nothing needs you right now. New rate confirmations, unassigned loads and late invoices will show up here.</Empty>
-        </Card>
+        </section>
       )}
     </div>
   );
 }
+
+// Line icons, 24px, drawn in the card's ink.
+function Svg({ children }: { children: ReactNode }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+      {children}
+    </svg>
+  );
+}
+const InvoiceIcon = () => (
+  <Svg>
+    <path d="M7 3h7l4 4v14H7z" />
+    <path d="M14 3v4h4M10 11h5M10 14.5h5M10 18h3" />
+  </Svg>
+);
+const FileIcon = () => (
+  <Svg>
+    <path d="M7 3h7l4 4v14H7z" />
+    <path d="M14 3v4h4" />
+  </Svg>
+);
+const ChartIcon = () => (
+  <Svg>
+    <path d="M6 19v-4M10.5 19v-7M15 19v-10M19.5 19V5" />
+  </Svg>
+);
+const TruckIcon = () => (
+  <Svg>
+    <path d="M3 6h11v10H3zM14 9h4l3 3.5V16h-7" />
+    <circle cx="7" cy="17.5" r="1.8" />
+    <circle cx="17" cy="17.5" r="1.8" />
+  </Svg>
+);
+const ClockIcon = () => (
+  <Svg>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </Svg>
+);
+const InboxIcon = () => (
+  <Svg>
+    <path d="M4 13l2.5-8h11L20 13v6H4z" />
+    <path d="M4 13h4.5l1 2h5l1-2H20" />
+  </Svg>
+);
+const SparkIcon = () => (
+  <Svg>
+    <path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8z" />
+  </Svg>
+);

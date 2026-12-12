@@ -2,7 +2,7 @@
  * Home: setup until the essentials are in, then Today. And Today only shows
  * a section when there is something in it, to a role that can act on it.
  */
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -97,6 +97,11 @@ describe('Today', () => {
     // A partial payment came in: the row leads with what is still owed.
     expect(screen.getByText(/\$400\.00 still owed of \$1,100\.00/)).toBeInTheDocument();
     expect(screen.queryByText(/Nothing needs you right now/)).not.toBeInTheDocument();
+    // Each card leads with its count and one way through.
+    const invoices = screen.getByRole('region', { name: 'Delivered, not invoiced' });
+    expect(within(invoices).getByText('1')).toBeInTheDocument();
+    expect(within(invoices).getByRole('link', { name: /Create invoices/ })).toHaveAttribute('href', '/insights');
+    expect(screen.getByRole('link', { name: /Open receivables/ })).toHaveAttribute('href', '/pay');
   });
 
   it('does not count a rate confirmation twice: once as a proposal, again as paperwork', async () => {
