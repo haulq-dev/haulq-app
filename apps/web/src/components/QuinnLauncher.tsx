@@ -15,11 +15,18 @@
 import { useEffect, useState } from 'react';
 import { onOpenQuinnPanel } from '../lib/quinn.ts';
 import { QuinnChat } from './QuinnChat.tsx';
-import { QuinnSpark } from './QuinnOrb.tsx';
+import { QuinnMascot, type QuinnMood } from './QuinnMascot.tsx';
+import { useQuinnNudges } from './QuinnNudges.tsx';
 
 export function QuinnLauncher() {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  // The chat reports thinking and done; with nothing to report, Today's suggestions turn it to attention.
+  const [chatMood, setChatMood] = useState<QuinnMood>('ready');
+  // Only mounted where Quinn is on, so asking for the suggestions is safe.
+  const nudges = useQuinnNudges(true);
+  const mood: QuinnMood = chatMood !== 'ready' ? chatMood : nudges.length > 0 ? 'attention' : 'ready';
+  const label = nudges.length > 0 ? `Ask Quinn, ${nudges.length} ${nudges.length === 1 ? 'suggestion' : 'suggestions'}` : 'Ask Quinn';
   const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null);
 
   useEffect(() => {
@@ -51,14 +58,14 @@ export function QuinnLauncher() {
       {!open && (
         <button
           type="button"
-          aria-label="Ask Quinn"
-          title="Ask Quinn"
+          aria-label={label}
+          title={label}
           aria-expanded={false}
           aria-controls="hq-quinn-panel"
           onClick={show}
-          className="quinn-scope quinn-orb quinn-rise fixed right-5 bottom-5 z-40 h-14 w-14 transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+          className="quinn-scope quinn-rise fixed right-5 bottom-5 z-40 flex items-center justify-center rounded-full bg-white p-1.5 shadow-[0_10px_30px_-6px_rgba(15,46,78,0.38),0_0_0_1px_rgba(15,46,78,0.06)] transition hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
         >
-          <QuinnSpark className="h-7 w-7" />
+          <QuinnMascot size="lg" mood={mood} />
         </button>
       )}
       {mounted && (
@@ -69,7 +76,7 @@ export function QuinnLauncher() {
           hidden={!open}
           className="quinn-scope quinn-panel-in fixed inset-0 z-50 overflow-hidden bg-white sm:inset-auto sm:top-4 sm:right-4 sm:bottom-4 sm:w-[26rem] sm:rounded-[28px] sm:border sm:border-ink/5 sm:bg-white/90 sm:shadow-[0_24px_80px_-12px_rgba(15,46,78,0.35)] sm:backdrop-blur-2xl"
         >
-          <QuinnChat variant="panel" open={open} prefill={prefill} onClose={() => setOpen(false)} />
+          <QuinnChat variant="panel" open={open} prefill={prefill} onClose={() => setOpen(false)} onMood={setChatMood} />
         </aside>
       )}
     </>

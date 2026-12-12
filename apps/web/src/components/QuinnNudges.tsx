@@ -17,7 +17,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { request, type QuinnNudge } from '../lib/api.ts';
 import { openQuinnPanel } from '../lib/quinn.ts';
-import { QuinnOrb } from './QuinnOrb.tsx';
+import { QuinnMascot } from './QuinnMascot.tsx';
 import { ErrorNote } from './ui.tsx';
 
 const KEY = ['quinn', 'nudges'];
@@ -33,6 +33,17 @@ export function useQuinnNudges(enabled: boolean): QuinnNudge[] {
   return query.data?.items ?? [];
 }
 
+/** Where a suggestion goes. `/quinn` is registered by 1.5's screen, so it isn't in the typed route tree here. */
+function nudgeTarget(a: QuinnNudge['action']) {
+  const target =
+    a.kind === 'ask'
+      ? { to: '/quinn', search: { q: a.question } }
+      : a.to === '/pay'
+        ? { to: a.to, search: a.search }
+        : { to: a.to, params: a.params };
+  return target as unknown as { to: '/' };
+}
+
 const actionClass =
   'inline-flex items-center rounded-full bg-ink px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-ink-900';
 const quietClass =
@@ -40,16 +51,9 @@ const quietClass =
 
 function Action({ nudge }: { nudge: QuinnNudge }) {
   const a = nudge.action;
-  // `/quinn` is registered by 1.5's screen, so it isn't in the typed route tree here.
-  const target =
-    a.kind === 'ask'
-      ? { to: '/quinn', search: { q: a.question } }
-      : a.to === '/pay'
-        ? { to: a.to, search: a.search }
-        : { to: a.to, params: a.params };
   return (
     <Link
-      {...(target as unknown as { to: '/' })}
+      {...nudgeTarget(a)}
       className={actionClass}
       onClick={(e: { preventDefault(): void }) => {
         if (a.kind === 'ask' && openQuinnPanel(a.question)) e.preventDefault();
@@ -76,7 +80,7 @@ export function QuinnNudges({ nudges }: { nudges: QuinnNudge[] }) {
       className="quinn-scope rounded-3xl border border-brand-100 bg-gradient-to-br from-brand-50 via-white to-white p-5 shadow-[0_1px_3px_rgba(15,46,78,0.05)]"
     >
       <header className="mb-3 flex items-center gap-3">
-        <QuinnOrb size="sm" />
+        <QuinnMascot size="sm" mood="attention" />
         <h2 className="text-lg">Quinn noticed</h2>
       </header>
       <ErrorNote error={hide.error} />
@@ -109,6 +113,65 @@ export function QuinnNudges({ nudges }: { nudges: QuinnNudge[] }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+const rowClass =
+  'group flex w-full items-center justify-between gap-3 rounded-2xl border border-line/80 bg-white px-4 py-3 text-left text-sm text-ink shadow-[0_1px_2px_rgba(15,46,78,0.05)] transition hover:-translate-y-px hover:border-brand/40 hover:shadow-md active:translate-y-0';
+
+function RowBody({ nudge }: { nudge: QuinnNudge }) {
+  return (
+    <>
+      <span className="min-w-0">
+        <span className="block">{nudge.title}</span>
+        <span className="mt-0.5 block text-xs font-medium text-brand">{nudge.action.label}</span>
+      </span>
+      <svg
+        viewBox="0 0 24 24"
+        className="h-4 w-4 shrink-0 text-mute transition group-hover:translate-x-0.5 group-hover:text-brand"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </>
+  );
+}
+
+/**
+ * The same suggestions as tappable rows, for the top of Quinn's welcome. A
+ * question puts its text in the box (`onAsk`), unsent, like the card does;
+ * a link goes to its screen and `onNavigate` lets the panel step aside.
+ */
+export function QuinnSuggestionRows({
+  nudges,
+  onAsk,
+  onNavigate,
+}: {
+  nudges: QuinnNudge[];
+  onAsk: (question: string) => void;
+  onNavigate?: (() => void) | undefined;
+}) {
+  if (nudges.length === 0) return null;
+  return (
+    <section aria-label="Quinn noticed" className="quinn-rise space-y-2 pt-2">
+      <p className="px-1 text-xs font-medium tracking-wide text-mute uppercase">Quinn noticed</p>
+      {nudges.map((n) =>
+        n.action.kind === 'ask' ? (
+          <button key={n.id} type="button" className={rowClass} onClick={() => onAsk((n.action as { question: string }).question)}>
+            <RowBody nudge={n} />
+          </button>
+        ) : (
+          <Link key={n.id} {...nudgeTarget(n.action)} className={rowClass} onClick={onNavigate}>
+            <RowBody nudge={n} />
+          </Link>
+        ),
+      )}
     </section>
   );
 }

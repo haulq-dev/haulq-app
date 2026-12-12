@@ -3,6 +3,7 @@
  * a section when there is something in it, to a role that can act on it.
  */
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 const role = { current: 'owner' };
@@ -24,6 +25,7 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }));
 
+import { onOpenQuinnPanel } from '../lib/quinn.ts';
 import { answerRequests, renderScreen } from '../test-utils.tsx';
 import { HomeScreen } from './Today.tsx';
 
@@ -120,6 +122,49 @@ describe('Today', () => {
 
     expect(await screen.findByRole('link', { name: 'Invoice it' })).toBeInTheDocument();
     expect(screen.queryByText('Loads nobody is running yet')).not.toBeInTheDocument();
+    role.current = 'owner';
+  });
+});
+
+describe('Quinn button in the header', () => {
+  const BALANCE = { available: 400, planCredits: 500, refreshesAt: null };
+  const NUDGES = [
+    { id: 'a', type: 'overdue', title: '4 invoices are past due.', dollarsAtStake: 1, action: { kind: 'ask', label: 'Draft reminders', question: 'Draft reminders.' } },
+    { id: 'b', type: 'uninvoiced', title: 'Load 1053 has no invoice.', dollarsAtStake: 1, action: { kind: 'ask', label: 'Draft it', question: 'Draft the invoice.' } },
+  ];
+
+  it('opens the Quinn panel and shows how many suggestions there are', async () => {
+    world({ '/v1/quinn/balance': BALANCE, '/v1/quinn/nudges': { items: NUDGES } });
+    const opened = vi.fn();
+    const off = onOpenQuinnPanel(opened);
+    renderScreen(<HomeScreen />);
+
+    const button = await screen.findByRole('button', { name: 'Quinn has 2 suggestions' });
+    expect(screen.getByTestId('quinn-count')).toHaveTextContent('2');
+    await userEvent.setup().click(button);
+    expect(opened).toHaveBeenCalledWith('');
+    off();
+  });
+
+  it('is a plain Ask Quinn button, no badge, when there is nothing to suggest', async () => {
+    world({ '/v1/quinn/balance': BALANCE, '/v1/quinn/nudges': { items: [] } });
+    renderScreen(<HomeScreen />);
+    expect(await screen.findByRole('button', { name: 'Ask Quinn' })).toBeInTheDocument();
+    expect(screen.queryByTestId('quinn-count')).not.toBeInTheDocument();
+  });
+
+  it('is not there when Quinn is off, or for a role that does not get Quinn', async () => {
+    world();
+    const { unmount } = renderScreen(<HomeScreen />);
+    expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Quinn/ })).not.toBeInTheDocument();
+    unmount();
+
+    role.current = 'driver';
+    world({ '/v1/quinn/balance': BALANCE });
+    renderScreen(<HomeScreen />);
+    expect(await screen.findByRole('heading', { name: 'Setting up' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Quinn/ })).not.toBeInTheDocument();
     role.current = 'owner';
   });
 });

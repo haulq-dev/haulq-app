@@ -16,7 +16,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { useOrgs, useSession } from './AuthGate.tsx';
 import { QuinnAnswer } from './QuinnAnswer.tsx';
 import { QuinnCard, type QuinnCardData } from './QuinnCard.tsx';
-import { QuinnOrb } from './QuinnOrb.tsx';
+import { QuinnMascot, type QuinnMood } from './QuinnMascot.tsx';
+import { QuinnSuggestionRows, useQuinnNudges } from './QuinnNudges.tsx';
 import { ErrorNote } from './ui.tsx';
 import { request } from '../lib/api.ts';
 import { askQuinnStream, QUINN_BALANCE_KEY, useQuinnBalance, type QuinnBalance, type QuinnEvent } from '../lib/quinn.ts';
@@ -168,15 +169,19 @@ export interface QuinnChatProps {
   open?: boolean;
   /** Panel only: put this text in the box (a Today suggestion). `n` changes each time. */
   prefill?: { text: string; n: number } | null;
+  /** Panel only: how Quinn is doing, so the floating button can show it while the panel is closed. */
+  onMood?: (mood: QuinnMood) => void;
 }
 
-export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill }: QuinnChatProps) {
+export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill, onMood }: QuinnChatProps) {
   const panel = variant === 'panel';
   const session = useSession();
   const orgs = useOrgs();
   const org = orgs.data?.items.find((o) => o.id === session?.orgId);
   const balance = useQuinnBalance({ role: org?.role, active: org?.status === 'active' });
   const queryClient = useQueryClient();
+  // Today's suggestions, listed on the welcome. Quinn is off when the balance has no data.
+  const nudges = useQuinnNudges(Boolean(balance.data));
 
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState(initialDraft);
@@ -185,10 +190,32 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill }
   const [feedbackError, setFeedbackError] = useState<unknown>(null);
   const [showDisclaimer, setShowDisclaimer] = useState(() => !localStorage.getItem(DISCLAIMER_SEEN_KEY));
   const conversationId = useRef<string | null>(null);
+  const [justDone, setJustDone] = useState(false);
+  const wasBusy = useRef(false);
   const abort = useRef<AbortController | null>(null);
   const nextKey = useRef(0);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+
+  // "Done" shows for a moment when an answer finishes, then Quinn is ready again.
+  const lastDone = turns.at(-1)?.messageId;
+  useEffect(() => {
+    if (busy) {
+      wasBusy.current = true;
+      setJustDone(false);
+      return;
+    }
+    if (!wasBusy.current) return;
+    wasBusy.current = false;
+    if (!lastDone) return;
+    setJustDone(true);
+    const timer = setTimeout(() => setJustDone(false), 2400);
+    return () => clearTimeout(timer);
+  }, [busy, lastDone]);
+  const mood: QuinnMood = busy ? 'thinking' : justDone ? 'done' : 'ready';
+  useEffect(() => {
+    onMood?.(mood);
+  }, [mood, onMood]);
 
   useEffect(() => {
     if (open) box.current?.focus();
@@ -345,10 +372,18 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill }
       {turns.length === 0 && (
         <>
           <div className="quinn-rise flex flex-col items-center px-2 pt-4 text-center">
-            <QuinnOrb size={panel ? 'lg' : 'xl'} breathe />
-            <p className="mt-4 font-display text-2xl text-ink">Hi, I'm Quinn.</p>
+            <QuinnMascot size={nudges.length > 0 ? 'lg' : 'xl'} mood={mood} className="quinn-breathe" />
+            <p className="mt-3 font-display text-2xl text-ink">Hi, I'm Quinn.</p>
             <p className="mt-1 max-w-xs text-sm text-slate">Ask me about your loads, invoices, documents or brokers.</p>
           </div>
+          <QuinnSuggestionRows
+            nudges={nudges}
+            onAsk={(question) => {
+              setDraft(question.slice(0, 500));
+              box.current?.focus();
+            }}
+            onNavigate={panel ? onClose : undefined}
+          />
           <section aria-label="Try asking" className="quinn-rise space-y-2 pt-2">
             <p className="px-1 text-xs font-medium tracking-wide text-mute uppercase">Try asking</p>
             {STARTER_QUESTIONS.map((q) => (
@@ -374,13 +409,16 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill }
           const status = running || (turn.answer ? '' : 'Thinking…');
           return (
             <li key={turn.key} className="space-y-4">
-              <div className="quinn-rise flex justify-end">
-                <p className="max-w-[85%] whitespace-pre-wrap rounded-[20px] rounded-br-md bg-ink px-4 py-2.5 text-[15px] leading-snug text-white">
+              <div className="quinn-rise flex items-start gap-3">
+                <span aria-hidden className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink/[0.07] text-ink/60">
+                  <PersonIcon className="h-4 w-4" />
+                </span>
+                <p className="max-w-[85%] whitespace-pre-wrap rounded-[18px] rounded-tl-md bg-ink/[0.06] px-4 py-2.5 text-[15px] leading-snug text-ink">
                   {turn.question}
                 </p>
               </div>
               <div className="flex gap-3">
-                <QuinnOrb size="sm" className="mt-0.5" />
+                <QuinnMascot size="sm" mood={turn.pending ? 'thinking' : 'ready'} className="mt-0.5" />
                 <div className="min-w-0 flex-1 space-y-3">
                   {turn.cards.map((card) => (
                     <div key={card.source} className="quinn-rise">
@@ -485,7 +523,7 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill }
             aria-label="Stop answering"
             title="Stop"
             onClick={stop}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-white transition hover:bg-ink-900"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[14px] bg-ink text-white transition hover:bg-ink-900"
           >
             <span className="block h-3 w-3 rounded-[3px] bg-white" />
           </button>
@@ -496,7 +534,7 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill }
             aria-label="Ask"
             title="Ask"
             disabled={!draft.trim()}
-            className="quinn-orb h-9 w-9 shrink-0 transition hover:scale-105 active:scale-95 disabled:scale-100 disabled:bg-none disabled:bg-line disabled:text-white disabled:shadow-none"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[14px] bg-brand text-white shadow-[0_4px_12px_-3px_rgba(255,104,0,0.55)] transition hover:bg-brand-600 active:scale-95 disabled:scale-100 disabled:bg-line disabled:text-white disabled:shadow-none"
           >
             <SendIcon className="h-4 w-4" />
           </button>
@@ -510,10 +548,11 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill }
     return (
       <div className="flex h-full flex-col">
         <header className="flex items-center gap-3 border-b border-line/60 px-5 pt-4 pb-3">
-          <QuinnOrb size="md" />
+          <QuinnMascot size="md" mood={mood} />
           <div className="min-w-0">
-            <h2 className="font-display text-lg leading-tight text-ink">Quinn</h2>
-            <p className="num truncate text-xs text-mute">{creditsLabel ? `AI assistant · ${creditsLabel}` : 'AI assistant'}</p>
+            <h2 className="font-display text-xl leading-tight text-ink">Quinn</h2>
+            <p className="truncate text-xs text-slate">Your AI operating assistant</p>
+            {creditsLabel && <p className="num truncate text-[11px] text-mute">{creditsLabel}</p>}
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {turns.length > 0 && (
@@ -538,7 +577,7 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill }
   return (
     <div className="quinn-scope mx-auto flex max-w-3xl flex-col gap-5">
       <header className="flex flex-wrap items-center gap-3">
-        <QuinnOrb size="md" />
+        <QuinnMascot size="md" mood={mood} />
         <h1 className="text-2xl">Ask Quinn</h1>
         {creditsLabel && (
           <span className="num ml-auto rounded-full bg-wash px-3 py-1 text-xs text-slate">{creditsLabel} left</span>
@@ -585,6 +624,14 @@ function ArrowIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden>
       <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+function PersonIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20c.4-4 3.4-6 7.5-6s7.1 2 7.5 6c0 .6-.4 1-1 1h-13c-.6 0-1-.4-1-1z" />
     </svg>
   );
 }

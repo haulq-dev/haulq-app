@@ -31,7 +31,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useOrgs, useSession } from '../components/AuthGate.tsx';
+import { QuinnHomeButton } from '../components/QuinnHomeButton.tsx';
 import { QuinnNudges, useQuinnNudges } from '../components/QuinnNudges.tsx';
+import { useQuinnBalance } from '../lib/quinn.ts';
 import { Card, Empty, ErrorNote, useDocumentTitle } from '../components/ui.tsx';
 import { request, type OnboardingStatus } from '../lib/api.ts';
 import { pretty, type Load } from './Loads.tsx';
@@ -94,7 +96,10 @@ export function TodayScreen({ role, optionalLeft }: { role: string | undefined; 
   const documents = useDocumentCounts({ enabled: dispatch });
   const insights = useInsights(30);
   const pendingApprovals = usePendingApprovalCount({ enabled: approvals });
-  const nudges = useQuinnNudges(money);
+  // Same gate as the floating button: Quinn is on for this account and the role is an office one.
+  const quinn = useQuinnBalance({ role, active: true });
+  const showQuinn = Boolean(quinn.data) && money;
+  const nudges = useQuinnNudges(showQuinn);
   // Loads on their way that nobody is running yet. In transit is included: a
   // load can get there through a check-in link with no driver on record.
   const open = useQuery({
@@ -210,16 +215,19 @@ export function TodayScreen({ role, optionalLeft }: { role: string | undefined; 
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+      <div>
+        <div className="flex items-center justify-between gap-4">
           <h1 className="text-3xl">Today</h1>
-          <p className="mt-1 max-w-prose text-slate">What is waiting on someone, each linked to where it gets done.</p>
+          {showQuinn && <QuinnHomeButton count={nudges.length} />}
         </div>
-        {optionalLeft > 0 && (
-          <Link to="/setup" className="text-sm text-brand underline">
-            {optionalLeft} optional setup {optionalLeft === 1 ? 'step' : 'steps'} left
-          </Link>
-        )}
+        <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <p className="max-w-prose text-slate">What is waiting on someone, each linked to where it gets done.</p>
+          {optionalLeft > 0 && (
+            <Link to="/setup" className="text-sm text-brand underline">
+              {optionalLeft} optional setup {optionalLeft === 1 ? 'step' : 'steps'} left
+            </Link>
+          )}
+        </div>
       </div>
 
       <ErrorNote error={proposals.error ?? open.error ?? insights.error} />
