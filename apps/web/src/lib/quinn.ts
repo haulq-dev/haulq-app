@@ -87,3 +87,23 @@ export async function askQuinnStream(
     }
   }
 }
+
+/**
+ * Opening the side panel from elsewhere (a Today suggestion). The floating
+ * button listens while it is mounted; with nothing listening, `openQuinnPanel`
+ * returns false and the caller falls back to the `/quinn` page.
+ */
+const panelOpeners = new Set<(draft: string) => void>();
+
+export function openQuinnPanel(draft = ''): boolean {
+  if (panelOpeners.size === 0) return false;
+  for (const open of panelOpeners) open(draft);
+  return true;
+}
+
+export function onOpenQuinnPanel(open: (draft: string) => void): () => void {
+  panelOpeners.add(open);
+  return () => {
+    panelOpeners.delete(open);
+  };
+}

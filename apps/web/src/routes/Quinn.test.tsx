@@ -146,6 +146,7 @@ describe('follow-up chips', () => {
     await screen.findByText(/Used 3 credits/);
     expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
       'Got it',
+      'Copy answer',
       'Good answer',
       'Bad answer',
       'Ask',
@@ -200,6 +201,29 @@ describe('credits', () => {
     s.end();
     expect(await screen.findByRole('alert')).toHaveTextContent('daily limit');
     expect(screen.queryByRole('button', { name: 'Buy Credits' })).not.toBeInTheDocument();
+  });
+});
+
+describe('starters and stop', () => {
+  it('with no credits, the starters are disabled and say why', async () => {
+    world(0);
+    renderScreen(<QuinnScreen />);
+    expect(await screen.findByText('You need Quinn credits to ask. See below.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Who owes me money/ })).toBeDisabled();
+  });
+
+  it('a starter asks it; Stop ends the answer and the box is usable again', async () => {
+    world();
+    const s = stream();
+    renderScreen(<QuinnScreen />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Who owes me money/ }));
+    await waitFor(() => expect(authedFetch).toHaveBeenCalledTimes(1));
+    expect(sentBody(0)).toEqual({ question: 'Who owes me money right now?', conversationId: null });
+    await user.click(screen.getByRole('button', { name: 'Stop answering' }));
+    expect(screen.getByText('Stopped.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeInTheDocument();
+    s.end();
   });
 });
 

@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { useOrgs, useSession } from './AuthGate.tsx';
 import { QuinnAnswer } from './QuinnAnswer.tsx';
 import { QuinnCard, type QuinnCardData } from './QuinnCard.tsx';
+import { QuinnOrb } from './QuinnOrb.tsx';
 import { ErrorNote } from './ui.tsx';
 import { request } from '../lib/api.ts';
 import { askQuinnStream, QUINN_BALANCE_KEY, useQuinnBalance, type QuinnBalance, type QuinnEvent } from '../lib/quinn.ts';
@@ -137,7 +138,7 @@ function BuyCredits({ isOwner }: { isOwner: boolean }) {
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <select
-          className="hq-input w-auto py-1 text-sm"
+          className="hq-input w-auto rounded-full py-1 text-sm"
           aria-label="Credit pack"
           value={pack}
           onChange={(e) => setPack(Number(e.target.value))}
@@ -148,7 +149,7 @@ function BuyCredits({ isOwner }: { isOwner: boolean }) {
             </option>
           ))}
         </select>
-        <button type="button" className="hq-btn hq-btn-brand" onClick={() => void buy()} disabled={busy}>
+        <button type="button" className="hq-btn hq-btn-brand rounded-full" onClick={() => void buy()} disabled={busy}>
           {busy ? 'Opening checkout…' : 'Buy Credits'}
         </button>
       </div>
@@ -165,9 +166,11 @@ export interface QuinnChatProps {
   onClose?: () => void;
   /** Panel only: focus the box whenever this turns true. */
   open?: boolean;
+  /** Panel only: put this text in the box (a Today suggestion). `n` changes each time. */
+  prefill?: { text: string; n: number } | null;
 }
 
-export function QuinnChat({ variant, initialDraft = '', onClose, open }: QuinnChatProps) {
+export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill }: QuinnChatProps) {
   const panel = variant === 'panel';
   const session = useSession();
   const orgs = useOrgs();
@@ -190,6 +193,23 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open }: QuinnCh
   useEffect(() => {
     if (open) box.current?.focus();
   }, [open]);
+
+  useEffect(() => {
+    if (prefill) {
+      setDraft(prefill.text.slice(0, 500));
+      box.current?.focus();
+    }
+  }, [prefill]);
+
+  // The box grows with what is typed, up to about six lines.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+    // A scrollbar only once it stops growing.
+    el.style.overflowY = el.scrollHeight > 160 ? 'auto' : 'hidden';
+  }, [draft]);
 
   // Leaving mid-answer drops the stream, which charges nothing.
   useEffect(() => () => abort.current?.abort(), []);
@@ -260,6 +280,17 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open }: QuinnCh
     void ask(draft);
   };
 
+  /** Stops the answer being written. Like leaving mid-answer, it charges nothing. */
+  const stop = () => {
+    const running = turns.at(-1);
+    abort.current?.abort();
+    setBusy(false);
+    if (running?.pending) {
+      update(running.key, (t) => ({ ...t, pending: false, tools: {}, error: t.answer ? null : 'Stopped.' }));
+    }
+    box.current?.focus();
+  };
+
   /** Panel only. Drops a running answer, which charges nothing, like leaving the page. */
   const newChat = () => {
     abort.current?.abort();
@@ -286,24 +317,23 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open }: QuinnCh
   const refresh = refreshDate(b);
   const isOwner = org?.role === 'owner';
 
-  const credits = b ? (
-    <span className={`num whitespace-nowrap text-slate ${panel ? 'text-xs' : 'text-sm'}`}>
-      {b.available.toLocaleString('en-US')} credits{panel ? '' : ' left'}
-    </span>
-  ) : null;
+  const creditsLabel = b ? `${b.available.toLocaleString('en-US')} credits` : null;
+  // Why the starter questions can't be asked right now, said beside them.
+  const startersBlocked = empty ? 'You need Quinn credits to ask. See below.' : null;
+
   const conversation = (
     <>
       {showDisclaimer && (
-        <section role="note" aria-label="About Quinn" className="space-y-3 border border-line bg-wash p-4">
-          <p className="text-sm text-slate">{DISCLAIMER_FULL}</p>
-          <button type="button" className="hq-btn hq-btn-ghost" onClick={dismissDisclaimer}>
+        <section role="note" aria-label="About Quinn" className="quinn-rise space-y-3 rounded-2xl bg-wash p-4">
+          <p className="text-sm leading-relaxed text-slate">{DISCLAIMER_FULL}</p>
+          <button type="button" className="rounded-full bg-ink px-4 py-1.5 text-sm text-white hover:bg-ink-900" onClick={dismissDisclaimer}>
             Got it
           </button>
         </section>
       )}
 
       {low && (
-        <section aria-label="Low credits" className="space-y-2 border border-warn bg-warn-50 p-4">
+        <section aria-label="Low credits" className="space-y-2 rounded-2xl border border-warn/30 bg-warn-50 p-4">
           <p className="text-sm text-warn">
             You're low on Quinn credits: {b.available.toLocaleString('en-US')} left.
             {refresh ? ` Plan credits refresh on ${refresh}.` : ''}
@@ -313,81 +343,103 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open }: QuinnCh
       )}
 
       {turns.length === 0 && (
-        <section aria-label="Try asking" className="space-y-2">
-          <p className="text-sm text-slate">Ask about your loads, invoices, documents or brokers. Try:</p>
-          <div className="flex flex-wrap gap-2">
+        <>
+          <div className="quinn-rise flex flex-col items-center px-2 pt-4 text-center">
+            <QuinnOrb size={panel ? 'lg' : 'xl'} breathe />
+            <p className="mt-4 font-display text-2xl text-ink">Hi, I'm Quinn.</p>
+            <p className="mt-1 max-w-xs text-sm text-slate">Ask me about your loads, invoices, documents or brokers.</p>
+          </div>
+          <section aria-label="Try asking" className="quinn-rise space-y-2 pt-2">
+            <p className="px-1 text-xs font-medium tracking-wide text-mute uppercase">Try asking</p>
             {STARTER_QUESTIONS.map((q) => (
               <button
                 key={q}
                 type="button"
-                className="border border-line px-3 py-1 text-left text-sm hover:border-brand"
+                className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-line/80 bg-white px-4 py-3 text-left text-sm text-ink shadow-[0_1px_2px_rgba(15,46,78,0.05)] transition hover:-translate-y-px hover:border-brand/40 hover:shadow-md active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:border-line/80 disabled:hover:shadow-none"
                 disabled={busy || empty}
                 onClick={() => void ask(q)}
               >
-                {q}
+                <span>{q}</span>
+                <ArrowIcon className="h-4 w-4 shrink-0 text-mute transition group-hover:translate-x-0.5 group-hover:text-brand group-disabled:hidden" />
               </button>
             ))}
-          </div>
-        </section>
+            {startersBlocked && <p className="px-1 text-xs text-slate">{startersBlocked}</p>}
+          </section>
+        </>
       )}
 
-      <ol className="space-y-6">
+      <ol className="space-y-7">
         {turns.map((turn, i) => {
           const running = Object.values(turn.tools).join(' ');
           const status = running || (turn.answer ? '' : 'Thinking…');
           return (
-            <li key={turn.key} className="space-y-2">
-              <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap bg-brand-50 px-4 py-2">{turn.question}</p>
-              {turn.cards.map((card) => (
-                <QuinnCard key={card.source} card={card} />
-              ))}
-              {turn.answer && <QuinnAnswer text={turn.answer} />}
-              {turn.pending && status && <p className="text-sm text-slate">{status}</p>}
-              {turn.error && (
-                <p className="text-sm text-bad" role="alert">
-                  {turn.error}
+            <li key={turn.key} className="space-y-4">
+              <div className="quinn-rise flex justify-end">
+                <p className="max-w-[85%] whitespace-pre-wrap rounded-[20px] rounded-br-md bg-ink px-4 py-2.5 text-[15px] leading-snug text-white">
+                  {turn.question}
                 </p>
-              )}
-              {turn.messageId && (
-                <div className="flex flex-wrap items-center gap-3 text-xs text-slate">
-                  <span className="num">
-                    Used {turn.credits} {turn.credits === 1 ? 'credit' : 'credits'} ·{' '}
-                    {turn.creditsLeft.toLocaleString('en-US')} left
-                  </span>
-                  {(
-                    [
-                      [1, 'Good answer', '👍'],
-                      [-1, 'Bad answer', '👎'],
-                    ] as const
-                  ).map(([value, label, icon]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-label={label}
-                      aria-pressed={turn.feedback === value}
-                      className={`border px-2 py-1 ${turn.feedback === value ? 'border-brand bg-brand-100' : 'border-line'}`}
-                      onClick={() => void rate(turn, value)}
-                    >
-                      {icon}
-                    </button>
+              </div>
+              <div className="flex gap-3">
+                <QuinnOrb size="sm" className="mt-0.5" />
+                <div className="min-w-0 flex-1 space-y-3">
+                  {turn.cards.map((card) => (
+                    <div key={card.source} className="quinn-rise">
+                      <QuinnCard card={card} />
+                    </div>
                   ))}
+                  {turn.answer && <QuinnAnswer text={turn.answer} />}
+                  {turn.pending && status && <p className="quinn-shimmer pt-1 text-sm">{status}</p>}
+                  {turn.error && (
+                    <p className="text-sm text-bad" role="alert">
+                      {turn.error}
+                    </p>
+                  )}
+                  {turn.messageId && (
+                    <div className="flex flex-wrap items-center gap-1 text-xs text-mute">
+                      <CopyButton text={turn.answer} />
+                      {(
+                        [
+                          [1, 'Good answer', ThumbUpIcon],
+                          [-1, 'Bad answer', ThumbDownIcon],
+                        ] as const
+                      ).map(([value, label, Icon]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-label={label}
+                          title={label}
+                          aria-pressed={turn.feedback === value}
+                          className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
+                            turn.feedback === value ? 'bg-brand-50 text-brand' : 'hover:bg-ink/5 hover:text-ink'
+                          }`}
+                          onClick={() => void rate(turn, value)}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </button>
+                      ))}
+                      <span className="num ml-1">
+                        Used {turn.credits} {turn.credits === 1 ? 'credit' : 'credits'} ·{' '}
+                        {turn.creditsLeft.toLocaleString('en-US')} left
+                      </span>
+                    </div>
+                  )}
+                  {i === turns.length - 1 && !turn.pending && turn.followups.length > 0 && (
+                    <div className="quinn-rise flex flex-wrap gap-2">
+                      {turn.followups.map((suggestion) => (
+                        <button
+                          key={suggestion}
+                          type="button"
+                          className="rounded-full border border-line bg-white px-3.5 py-1.5 text-left text-sm text-ink transition hover:border-brand/50 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-45"
+                          disabled={busy}
+                          onClick={() => void ask(suggestion)}
+                        >
+                          {suggestion}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
-              {i === turns.length - 1 && !turn.pending && turn.followups.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {turn.followups.map((suggestion) => (
-                    <button
-                      key={suggestion}
-                      type="button"
-                      className="border border-line px-3 py-1 text-sm hover:border-brand"
-                      disabled={busy}
-                      onClick={() => void ask(suggestion)}
-                    >
-                      {suggestion}
-                    </button>
-                  ))}
-                </div>
-              )}
+              </div>
             </li>
           );
         })}
@@ -395,7 +447,7 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open }: QuinnCh
       <ErrorNote error={feedbackError} />
 
       {empty && (
-        <section aria-label="Out of credits" className="space-y-2 border border-bad bg-bad-50 p-4">
+        <section aria-label="Out of credits" className="space-y-2 rounded-2xl border border-bad/25 bg-bad-50 p-4">
           <p className="text-sm text-bad">
             {/* A question can be refused with a few credits left: it needs more than that to start. */}
             {b?.available ? "You don't have enough Quinn credits for that." : "You're out of Quinn credits."}{' '}
@@ -404,91 +456,186 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open }: QuinnCh
           <BuyCredits isOwner={isOwner} />
         </section>
       )}
-
     </>
+  );
+
+  const composer = (
+    <form onSubmit={submit} className={panel ? 'px-4 pt-2 pb-3' : 'sticky bottom-4'}>
+      <div className="flex items-end gap-2 rounded-[22px] border border-line bg-white py-1.5 pr-1.5 pl-4 shadow-[0_2px_12px_rgba(15,46,78,0.08)] transition focus-within:border-brand/50 focus-within:ring-4 focus-within:ring-brand/10">
+        <textarea
+          ref={box}
+          className="quinn-input max-h-40 min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-2 text-[15px] leading-snug text-ink outline-none placeholder:text-mute focus:outline-none focus-visible:outline-none"
+          rows={1}
+          maxLength={4000}
+          aria-label="Your question"
+          placeholder="Ask Quinn anything about your business"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void ask(draft);
+            }
+          }}
+        />
+        {busy ? (
+          <button
+            key="stop"
+            type="button"
+            aria-label="Stop answering"
+            title="Stop"
+            onClick={stop}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-white transition hover:bg-ink-900"
+          >
+            <span className="block h-3 w-3 rounded-[3px] bg-white" />
+          </button>
+        ) : (
+          <button
+            key="send"
+            type="submit"
+            aria-label="Ask"
+            title="Ask"
+            disabled={!draft.trim()}
+            className="quinn-orb h-9 w-9 shrink-0 transition hover:scale-105 active:scale-95 disabled:scale-100 disabled:bg-none disabled:bg-line disabled:text-white disabled:shadow-none"
+          >
+            <SendIcon className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      <p className="mt-2 text-center text-[11px] text-mute">{DISCLAIMER_LINE}</p>
+    </form>
   );
 
   if (panel) {
     return (
       <div className="flex h-full flex-col">
-        <header className="flex items-center gap-2 border-b border-line px-4 py-3">
-          <h2 className="whitespace-nowrap text-lg">Ask Quinn</h2>
-          <span className="ml-1 min-w-0 truncate">{credits}</span>
+        <header className="flex items-center gap-3 border-b border-line/60 px-5 pt-4 pb-3">
+          <QuinnOrb size="md" />
+          <div className="min-w-0">
+            <h2 className="font-display text-lg leading-tight text-ink">Quinn</h2>
+            <p className="num truncate text-xs text-mute">{creditsLabel ? `AI assistant · ${creditsLabel}` : 'AI assistant'}</p>
+          </div>
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {turns.length > 0 && (
-              <button type="button" className="hq-btn hq-btn-ghost whitespace-nowrap px-2 text-sm" onClick={newChat}>
-                New chat
+              <button type="button" aria-label="New chat" title="New chat" className={ICON_BUTTON} onClick={newChat}>
+                <ComposeIcon className="h-[18px] w-[18px]" />
               </button>
             )}
-            <button type="button" className="hq-btn hq-btn-ghost px-2" aria-label="Close Quinn" onClick={onClose}>
-              <span aria-hidden>✕</span>
+            <button type="button" aria-label="Close Quinn" title="Close" className={ICON_BUTTON} onClick={onClose}>
+              <CloseIcon className="h-[18px] w-[18px]" />
             </button>
           </div>
         </header>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
           {conversation}
           <div ref={end} />
         </div>
-      <form onSubmit={submit} className={panel ? 'space-y-2 border-t border-line px-4 py-3' : 'space-y-2'}>
-        <div className="flex gap-2">
-          <textarea
-            ref={box}
-            className="hq-input min-w-0 flex-1"
-            rows={panel ? 3 : 2}
-            maxLength={4000}
-            aria-label="Your question"
-            placeholder="Ask about your loads, invoices, documents or brokers"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void ask(draft);
-              }
-            }}
-          />
-          <button type="submit" className="hq-btn hq-btn-primary self-end" disabled={busy || !draft.trim()}>
-            Ask
-          </button>
-        </div>
-        <p className="text-xs text-slate">{DISCLAIMER_LINE}</p>
-      </form>
+        {composer}
       </div>
     );
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      <header className="flex flex-wrap items-baseline justify-between gap-2">
+    <div className="quinn-scope mx-auto flex max-w-3xl flex-col gap-5">
+      <header className="flex flex-wrap items-center gap-3">
+        <QuinnOrb size="md" />
         <h1 className="text-2xl">Ask Quinn</h1>
-        {credits}
+        {creditsLabel && (
+          <span className="num ml-auto rounded-full bg-wash px-3 py-1 text-xs text-slate">{creditsLabel} left</span>
+        )}
       </header>
       {conversation}
-      <form onSubmit={submit} className={panel ? 'space-y-2 border-t border-line px-4 py-3' : 'space-y-2'}>
-        <div className="flex gap-2">
-          <textarea
-            ref={box}
-            className="hq-input min-w-0 flex-1"
-            rows={panel ? 3 : 2}
-            maxLength={4000}
-            aria-label="Your question"
-            placeholder="Ask about your loads, invoices, documents or brokers"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void ask(draft);
-              }
-            }}
-          />
-          <button type="submit" className="hq-btn hq-btn-primary self-end" disabled={busy || !draft.trim()}>
-            Ask
-          </button>
-        </div>
-        <p className="text-xs text-slate">{DISCLAIMER_LINE}</p>
-      </form>
+      {composer}
       <div ref={end} />
     </div>
+  );
+}
+
+const ICON_BUTTON =
+  'flex h-9 w-9 items-center justify-center rounded-full text-slate transition hover:bg-ink/5 hover:text-ink';
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard refused (an insecure page, a denied permission): nothing to show.
+    }
+  };
+  return (
+    <button
+      type="button"
+      aria-label={copied ? 'Copied' : 'Copy answer'}
+      title={copied ? 'Copied' : 'Copy'}
+      className="flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-ink/5 hover:text-ink"
+      onClick={() => void copy()}
+    >
+      {copied ? <CheckIcon className="h-4 w-4 text-ok" /> : <CopyIcon className="h-4 w-4" />}
+    </button>
+  );
+}
+
+type IconProps = { className?: string };
+const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+
+function ArrowIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden>
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </svg>
+  );
+}
+function SendIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...stroke} strokeWidth={2.2} aria-hidden>
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </svg>
+  );
+}
+function CopyIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden>
+      <rect x="9" y="9" width="11" height="11" rx="2.5" />
+      <path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" />
+    </svg>
+  );
+}
+function CheckIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...stroke} strokeWidth={2.2} aria-hidden>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+function ThumbUpIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden>
+      <path d="M7 10v10H4.5A1.5 1.5 0 0 1 3 18.5v-7A1.5 1.5 0 0 1 4.5 10H7zm0 0l3.6-6.3a1.6 1.6 0 0 1 2.9 1.2L12.8 9h5.4a2 2 0 0 1 2 2.4l-1.3 6.8a2.2 2.2 0 0 1-2.2 1.8H7" />
+    </svg>
+  );
+}
+function ThumbDownIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden>
+      <path d="M17 14V4h2.5A1.5 1.5 0 0 1 21 5.5v7a1.5 1.5 0 0 1-1.5 1.5H17zm0 0l-3.6 6.3a1.6 1.6 0 0 1-2.9-1.2l.7-4.1H5.8a2 2 0 0 1-2-2.4l1.3-6.8A2.2 2.2 0 0 1 7.3 4H17" />
+    </svg>
+  );
+}
+function ComposeIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden>
+      <path d="M12 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V12" />
+      <path d="M17.6 3.6a2 2 0 0 1 2.8 2.8L12 14.8l-3.5.7.7-3.5 8.4-8.4z" />
+    </svg>
+  );
+}
+function CloseIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} {...stroke} aria-hidden>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
   );
 }
