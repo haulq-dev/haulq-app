@@ -2,14 +2,15 @@
  * HaulQ's own cost report for Quinn. QUINN_BUILD_PLAN.md 1.5.
  *
  *   GET /v1/admin/quinn/costs?days=30
+ *   GET /v1/admin/quinn/usage?days=30   counts only, never question text
  *
  * Basic Auth (`QUINN_ADMIN_USER` / `QUINN_ADMIN_PASSWORD`), not a tenant
  * login: it covers every org. Registered only when `QUINN_ENABLED`. JSON
  * only; there is no admin screen.
  */
 
-import { quinnCreditTotals, quinnDigestCosts, quinnSpendByDay } from '@haulq/db';
-import type { FastifyInstance } from 'fastify';
+import { quinnCreditTotals, quinnDigestCosts, quinnSpendByDay, quinnUsage } from '@haulq/db';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { BasicAuthError, verifyBasicAuth } from '../auth/basic-auth.ts';
@@ -37,6 +38,45 @@ interface OrgTotals {
 export async function quinnAdminRoutes(app: FastifyInstance) {
   const server = app.withTypeProvider<ZodTypeProvider>();
 
+  const checkAdmin = (request: FastifyRequest) => {
+    const { QUINN_ADMIN_USER: user, QUINN_ADMIN_PASSWORD: password } = app.env;
+    if (!user || !password) {
+      throw new HttpError(503, 'not_configured', 'The Quinn admin reports are not set up on this deployment.');
+    }
+    try {
+      verifyBasicAuth(request.headers.authorization, user, password);
+    } catch (err) {
+      if (err instanceof BasicAuthError) {
+        request.log.warn({ err: err.message }, 'rejected quinn admin request');
+        throw new HttpError(401, 'invalid_credentials', err.explanation);
+      }
+      throw err;
+    }
+  };
+
+  /** Whole UTC days, today included. */
+  const sinceDays = (days: number) => {
+    const since = new Date();
+    since.setUTCHours(0, 0, 0, 0);
+    since.setUTCDate(since.getUTCDate() - (days - 1));
+    return since;
+  };
+
+  server.get(
+    '/v1/admin/quinn/usage',
+    {
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      schema: { tags: ['Quinn'], summary: 'How Quinn is used: counts, never question text', querystring: QuerySchema },
+    },
+    async (request, reply) => {
+      checkAdmin(request);
+      const since = sinceDays(request.query.days);
+      const usage = await quinnUsage(app.db, since);
+      reply.header('cache-control', 'no-store');
+      return { since: since.toISOString(), days: request.query.days, ...usage };
+    },
+  );
+
   server.get(
     '/v1/admin/quinn/costs',
     {
@@ -44,24 +84,8 @@ export async function quinnAdminRoutes(app: FastifyInstance) {
       schema: { tags: ['Quinn'], summary: "HaulQ's AI spend and credit totals", querystring: QuerySchema },
     },
     async (request, reply) => {
-      const { QUINN_ADMIN_USER: user, QUINN_ADMIN_PASSWORD: password } = app.env;
-      if (!user || !password) {
-        throw new HttpError(503, 'not_configured', 'The Quinn cost report is not set up on this deployment.');
-      }
-      try {
-        verifyBasicAuth(request.headers.authorization, user, password);
-      } catch (err) {
-        if (err instanceof BasicAuthError) {
-          request.log.warn({ err: err.message }, 'rejected quinn admin request');
-          throw new HttpError(401, 'invalid_credentials', err.explanation);
-        }
-        throw err;
-      }
-
-      // Whole UTC days, today included.
-      const since = new Date();
-      since.setUTCHours(0, 0, 0, 0);
-      since.setUTCDate(since.getUTCDate() - (request.query.days - 1));
+      checkAdmin(request);
+      const since = sinceDays(request.query.days);
 
       const [spend, credits, digests] = await Promise.all([
         quinnSpendByDay(app.db, since),

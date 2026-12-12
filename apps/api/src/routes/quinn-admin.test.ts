@@ -14,6 +14,9 @@ import {
   grantCredits,
   placeHold,
   recordEvent,
+  releaseHold,
+  setQuinnMessageCredits,
+  setQuinnMessageFeedback,
   settleHold,
   testScope,
   type Scope,
@@ -140,6 +143,57 @@ suite('quinn 1.5 routes', () => {
     assert.equal(rows[0].aiCostUsd, 0.011);
     assert.ok(body.totals.creditsUsed >= 2);
     assert.ok(body.totals.digests >= 1);
+  });
+
+  it('usage counts questions, lookups, ratings, stops and failures, and no question text', async () => {
+    const org = await createOrg('Quinn Usage Carrier');
+    const u = testScope(app.db, org, { type: 'user', id: userId });
+    const conv = await createQuinnConversation(u, { userId, entryPoint: 'chat' });
+    const q = { conversationId: conv.id, questionId: '00000000-0000-4000-8000-000000000002' };
+    await appendQuinnMessage(u, { ...q, role: 'user', content: [{ type: 'text', text: 'SECRET QUESTION' }] });
+    await appendQuinnMessage(u, {
+      ...q,
+      role: 'assistant',
+      content: [{ type: 'tool_use', id: 't1', name: 'receivables_aging', input: {} }],
+      model: 'claude-sonnet-5-5',
+      stopReason: 'tool_use',
+    });
+    const final = await appendQuinnMessage(u, {
+      ...q,
+      role: 'assistant',
+      content: [{ type: 'text', text: 'SECRET ANSWER' }],
+      model: 'claude-sonnet-5-5',
+      stopReason: 'end_turn',
+    });
+    await setQuinnMessageCredits(u, final.id, 3);
+    await setQuinnMessageFeedback(u, final.id, 1);
+    await grantCredits(u, { source: 'adjustment', credits: 50 });
+    for (const reason of ['stopped', 'error', 'error']) {
+      const { holdId } = await placeHold(u, { credits: 5, route: 'chat', dailyCap: 1000 });
+      await releaseHold(u, holdId, reason);
+    }
+
+    const res = await app.inject({ method: 'GET', url: '/v1/admin/quinn/usage?days=1', headers: { authorization: basic('admin', 'test-only') } });
+    assert.equal(res.statusCode, 200);
+    assert.ok(!res.body.includes('SECRET'), 'no question or answer text in the report');
+    const body = res.json();
+    const row = body.byOrg.find((o: { orgId: string }) => o.orgId === org);
+    assert.deepEqual(row, {
+      orgId: org,
+      orgName: 'Quinn Usage Carrier',
+      questions: 1,
+      activeUsers: 1,
+      thumbsUp: 1,
+      thumbsDown: 0,
+      failed: 2,
+      stopped: 1,
+    });
+    assert.ok(body.skills.some((k: { skill: string; calls: number }) => k.skill === 'receivables_aging' && k.calls >= 1));
+    assert.equal(body.byDay[0].day, new Date().toISOString().slice(0, 10));
+    assert.ok(body.outcomes.answered >= 1 && body.outcomes.failed >= 2 && body.outcomes.stopped >= 1);
+    assert.ok(body.feedback.thumbsUp >= 1);
+
+    assert.equal((await app.inject({ method: 'GET', url: '/v1/admin/quinn/usage' })).statusCode, 401);
   });
 
   it('refuses a missing or wrong password, and a tenant login', async () => {

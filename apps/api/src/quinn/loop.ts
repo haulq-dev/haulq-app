@@ -264,8 +264,15 @@ export async function askQuinn(
       turns.push({ param: { role: 'user', content: results } });
     }
   } catch (err) {
-    await releaseHold(s, holdId, 'error');
-    deps.log?.error({ err, conversationId, questionId }, 'quinn: question failed; nothing charged');
+    // Stopped by the person (or the browser went away) vs a real failure: the
+    // usage report counts them apart.
+    const stopped = deps.signal?.aborted === true;
+    await releaseHold(s, holdId, stopped ? 'stopped' : 'error');
+    if (stopped) {
+      deps.log?.warn({ conversationId, questionId }, 'quinn: question stopped; nothing charged');
+    } else {
+      deps.log?.error({ err, conversationId, questionId }, 'quinn: question failed; nothing charged');
+    }
     emit({
       type: 'error',
       code: 'quinn_unavailable',
