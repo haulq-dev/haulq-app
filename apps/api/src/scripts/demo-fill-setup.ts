@@ -136,8 +136,13 @@ async function main() {
         if (!profile.operatingFactsReconciledAt) {
           const counts = await loadCounts(s);
           const delivered = (counts['delivered'] ?? 0) + (counts['invoiced'] ?? 0) + (counts['paid'] ?? 0);
-          await markOperatingFactsReconciled(s, { loadCount: delivered, periodDays: 90 });
-          did.push(`costs marked checked against ${delivered} delivered loads`);
+          // Only with loads to check against: "verified against 0 loads" is a false claim.
+          if (delivered > 0) {
+            await markOperatingFactsReconciled(s, { loadCount: delivered, periodDays: 90 });
+            did.push(`costs marked checked against ${delivered} delivered loads`);
+          } else {
+            did.push('costs NOT marked checked: the org has no delivered loads (run quinn:fill-demo first)');
+          }
         }
 
         const status1 = await onboardingStatus(s);
