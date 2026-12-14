@@ -262,6 +262,14 @@ export async function orgContentCounts(
  * org, which must be empty first (this numbers loads from 1001 and creates
  * brokers by name). Changes nothing about the org itself except its
  * operating costs, which the demo needs to open on Today.
+ *
+ * Sends nothing. Writing the sample goes through the same repositories as
+ * real work, so it queues the same alerts: a broker's authority revoked
+ * (email), invoices paid and drivers assigned (phone notifications), and
+ * documents to read. On a live org the outbox runner would deliver them to
+ * the demo's owners, so every message this fill queued is marked handled
+ * before it returns. Only this fill's own (by queue position); anything
+ * already waiting for the org is left alone.
  */
 export async function fillQuinnSample(
   db: Database,
@@ -273,6 +281,9 @@ export async function fillQuinnSample(
     sql`insert into org_counters (org_id, load_next) values (${org.id}, ${QUINN_SAMPLE_FIRST_REFERENCE})
         on conflict (org_id) do update set load_next = excluded.load_next`,
   );
+
+  const [mark] = await db.execute<{ seq: string | null }>(sql`select max(seq)::text as seq from event_outbox`);
+  const outboxBefore = mark?.seq ?? '0';
 
   const s: Scope = scope(db, { orgId: org.id, actor: ACTOR, correlationId: randomUUID() });
   // Fixed weekly cost too, so Setup's essentials are done and the demo opens on Today.
@@ -584,6 +595,12 @@ export async function fillQuinnSample(
        and st.arrived_at is null`);
 
   const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(loads).where(eq(loads.orgId, org.id));
+
+  // Handled, not delivered: see the note above.
+  await db.execute(
+    sql`update event_outbox set processed_at = now(), last_error = 'demo fill: not sent'
+         where org_id = ${org.id} and seq > ${outboxBefore}::bigint and processed_at is null`,
+  );
 
   return {
     orgId: org.id,

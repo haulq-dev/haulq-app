@@ -63,6 +63,17 @@ suite('seedQuinnSample', () => {
     await closeDatabase(db);
   });
 
+  it('sends nothing: every alert the fill queued is already marked handled', async () => {
+    const rows = await db.execute<{ topic: string; pending: number; handled: number }>(sql`
+      select topic,
+             count(*) filter (where processed_at is null)::int as pending,
+             count(*) filter (where last_error = 'demo fill: not sent')::int as handled
+        from event_outbox where org_id = ${second.orgId} group by topic`);
+    const pending = rows.filter((r) => r.pending > 0 && r.topic !== 'org.created');
+    assert.deepEqual(pending, [], 'nothing from the fill is left for the outbox runner');
+    assert.ok(rows.some((r) => r.topic === 'invoice.paid' && r.handled > 0), 'the paid invoices did queue alerts, now handled');
+  });
+
   it('runs twice and leaves exactly one sample org, in the same state', async () => {
     const rows = await db.select({ id: orgs.id }).from(orgs).where(eq(orgs.slug, QUINN_SAMPLE_SLUG));
     assert.equal(rows.length, 1);
