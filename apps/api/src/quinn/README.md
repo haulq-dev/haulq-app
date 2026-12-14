@@ -55,6 +55,14 @@ The web panel (`apps/web/src/routes/Quinn.tsx`) also reads a `followups` event, 
 
 `GET /v1/admin/quinn/costs?days=30` (`routes/quinn-admin.ts`) is HaulQ's own cost report across all orgs, behind Basic Auth (`QUINN_ADMIN_USER`, `QUINN_ADMIN_PASSWORD`; 503 when unset).
 
+## Clients
+
+The web app (`apps/web`) and the iPhone app (`apps/mobile`) share the shapes, stream reading and hooks in `@haulq/client` (`quinn.ts`, `quinn-react.ts`).
+
+The app's other requests go through native networking (`CapacitorHttp`), which can't stream or be aborted, so it opens this one stream with the WebView's `fetch`. That is why `server.ts` allows `capacitor://localhost` and `https://localhost` on `POST /v1/quinn/messages`. Deploy the API before shipping an app build with Quinn.
+
+The app never offers to buy credits (Apple 3.1.1) and asks before the first question that data may go to Anthropic (5.1.2(i)).
+
 ## Skills
 
 A skill is one file, `skills/<name>.ts`, that default-exports `defineSkill({ name, description, input, roles, plans, mode, status, run(scope, input) })`. Add it to `SKILLS` in `skills/registry.ts`.

@@ -20,6 +20,7 @@ import { canDispatch, planLabel, ROLE_LABEL, type Role } from '@haulq/client';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { DeleteAccountLink, SignOutLink, SwitchAccountLink, useOrgs, useSession } from '../components/AuthGate.tsx';
+import { QuinnSettings } from '../components/quinn/QuinnSettings.tsx';
 import { showsTabBar } from '../components/Shell.tsx';
 import { Card } from '../components/ui.tsx';
 
@@ -65,6 +66,8 @@ export function AccountScreen() {
           <Row label="Plan">{planLabel(org?.plan)}</Row>
         </dl>
       </Card>
+
+      <QuinnSettings />
 
       <div className="hq-card flex flex-col items-start gap-3 p-4">
         {hasOtherOrgs && <SwitchAccountLink />}

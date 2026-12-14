@@ -13,9 +13,10 @@ vi.mock('@tanstack/react-router', () => ({
   },
 }));
 
-import { request, type QuinnNudge } from '../lib/api.ts';
+import { request } from '../lib/api.ts';
 import { answerRequests, renderScreen } from '../test-utils.tsx';
-import { QuinnNudges, useQuinnNudges } from './QuinnNudges.tsx';
+import { useQuinnNudges, type QuinnNudge } from '@haulq/client';
+import { QuinnNudges } from './QuinnNudges.tsx';
 
 function Harness() {
   return <QuinnNudges nudges={useQuinnNudges(true)} />;

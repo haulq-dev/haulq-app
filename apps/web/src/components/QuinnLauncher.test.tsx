@@ -27,7 +27,7 @@ vi.mock('./AuthGate.tsx', () => ({
 import { authedFetch, request } from '../lib/api.ts';
 import { answerRequests, renderScreen } from '../test-utils.tsx';
 import { QuinnLauncher } from './QuinnLauncher.tsx';
-import { STARTER_QUESTIONS } from './QuinnChat.tsx';
+import { QUINN_STARTER_QUESTIONS as STARTER_QUESTIONS } from '@haulq/client';
 
 const frame = (type: string, data: unknown) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
 

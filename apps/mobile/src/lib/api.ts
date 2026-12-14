@@ -65,6 +65,17 @@ export const apiClient = createApiClient({
   onOrgUnresolved: (session) => writeSession({ userId: session.userId }),
 });
 
+/**
+ * A request whose response is handed back unread, with the session's
+ * credentials. `send` is the fetch to use (see `quinn.ts`).
+ */
+export async function authedFetch(path: string, init: RequestInit, send: typeof fetch): Promise<Response> {
+  return send(`${BASE}${path}`, {
+    ...init,
+    headers: { ...(await authHeaders(readSession())), ...(init.headers as Record<string, string> | undefined) },
+  });
+}
+
 export const request = apiClient.request;
 export const requestBlob = apiClient.requestBlob;
 

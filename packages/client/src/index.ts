@@ -12,3 +12,5 @@ export * from './integrations.ts';
 export * from './places.ts';
 export * from './proposals.ts';
 export * from './react.ts';
+export * from './quinn.ts';
+export * from './quinn-react.ts';

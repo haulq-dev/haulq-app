@@ -13,25 +13,11 @@
  * URL (which anyone can write) can never spend them.
  */
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useHideQuinnNudge, type QuinnNudge } from '@haulq/client';
 import { Link } from '@tanstack/react-router';
-import { request, type QuinnNudge } from '../lib/api.ts';
 import { openQuinnPanel } from '../lib/quinn.ts';
 import { QuinnMascot } from './QuinnMascot.tsx';
 import { ErrorNote } from './ui.tsx';
-
-const KEY = ['quinn', 'nudges'];
-
-/** Empty when Quinn is off (the route 404s) or nothing needs saying. */
-export function useQuinnNudges(enabled: boolean): QuinnNudge[] {
-  const query = useQuery({
-    queryKey: KEY,
-    queryFn: () => request<{ items: QuinnNudge[] }>('/v1/quinn/nudges'),
-    enabled,
-    retry: false,
-  });
-  return query.data?.items ?? [];
-}
 
 /** Where a suggestion goes. `/quinn` is registered by 1.5's screen, so it isn't in the typed route tree here. */
 function nudgeTarget(a: QuinnNudge['action']) {
@@ -65,13 +51,7 @@ function Action({ nudge }: { nudge: QuinnNudge }) {
 }
 
 export function QuinnNudges({ nudges }: { nudges: QuinnNudge[] }) {
-  const queryClient = useQueryClient();
-  const hide = useMutation({
-    mutationFn: ({ id, verb }: { id: string; verb: 'dismiss' | 'snooze' }) =>
-      request(`/v1/quinn/nudges/${id}/${verb}`, { method: 'POST' }),
-    // Refetch, so the next suggestion in line takes the empty place.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: KEY }),
-  });
+  const hide = useHideQuinnNudge();
 
   if (nudges.length === 0) return null;
   return (

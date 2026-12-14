@@ -29,6 +29,8 @@
 
   --color-ink: #1c1c1e;
   --color-ink-900: #000000;
+  /* Quinn's navy, the one color it brings with it from web. */
+  --color-quinn: #123a63;
   --color-slate: #3c3c43;
   --color-mute: #8e8e93;
 
@@ -215,5 +217,101 @@ h3 {
     padding: 0.25rem 0.625rem;
     font-size: 0.75rem;
     font-weight: 600;
+  }
+}
+
+/*
+ * Quinn, the AI assistant: rounded and gently animated, as on web, though the
+ * rest of the app follows iOS's own shapes. Everything is prefixed `quinn-`.
+ */
+@keyframes quinn-sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes quinn-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes quinn-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes quinn-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@keyframes quinn-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes quinn-eyes-think {
+  0%, 100% { transform: translate(3px, -5px); }
+  50% { transform: translate(-1px, -5px); }
+}
+@keyframes quinn-dot {
+  0%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+@keyframes quinn-check {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes quinn-ping {
+  0% { opacity: 0.5; transform: scale(1); }
+  80%, 100% { opacity: 0; transform: scale(1.9); }
+}
+
+@layer components {
+  .quinn-sheet {
+    animation: quinn-sheet-in 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+    transition: transform 0.15s ease-out;
+  }
+  .quinn-fade { animation: quinn-fade 0.25s ease-out; }
+  /* Above the tab bar, which sits above the home indicator. */
+  .quinn-fab {
+    bottom: calc(env(safe-area-inset-bottom) + 4rem);
+    box-shadow: 0 10px 30px -6px rgba(15, 46, 78, 0.38), 0 0 0 1px rgba(15, 46, 78, 0.06);
+  }
+  .quinn-composer { padding-bottom: max(env(safe-area-inset-bottom), 0.75rem); }
+  /* The keyboard covers the home indicator, so its inset isn't needed. */
+  [data-keyboard='up'] .quinn-composer { padding-bottom: 0.5rem; }
+  .quinn-row {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: #fff;
+    padding: 0.75rem 1rem;
+    text-align: left;
+    font-size: 0.875rem;
+    box-shadow: 0 1px 2px rgba(15, 46, 78, 0.05);
+  }
+  .quinn-row:active:not(:disabled) { background: var(--color-brand-50); }
+  .quinn-row:disabled { opacity: 0.45; }
+  .quinn-input:focus-visible { outline: none; }
+  .quinn-shimmer {
+    background: linear-gradient(90deg, var(--color-mute) 0%, var(--color-mute) 38%, var(--color-brand) 50%, var(--color-mute) 62%, var(--color-mute) 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: quinn-shimmer 2.4s linear infinite;
+  }
+  .quinn-rise { animation: quinn-rise 0.3s ease-out both; }
+  .quinn-breathe { animation: quinn-breathe 2.6s ease-in-out infinite; }
+  .quinn-eyes-think { animation: quinn-eyes-think 2.4s ease-in-out infinite; transform: translate(3px, -5px); }
+  .quinn-dot { animation: quinn-dot 1.4s ease-in-out infinite; }
+  .quinn-dot-2 { animation-delay: 0.2s; }
+  .quinn-dot-3 { animation-delay: 0.4s; }
+  .quinn-check { animation: quinn-check 0.35s ease-out both; transform-box: fill-box; transform-origin: center; }
+  .quinn-ping { animation: quinn-ping 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .quinn-sheet, .quinn-fade, .quinn-shimmer, .quinn-rise, .quinn-breathe, .quinn-eyes-think, .quinn-dot, .quinn-check { animation: none; }
+    .quinn-ping { animation: none; opacity: 0; }
+    .quinn-shimmer { color: var(--color-mute); }
   }
 }

@@ -118,15 +118,3 @@ export {
   type Truck,
   type UploadResponse,
 } from '@haulq/client';
-
-/** One of Quinn's free suggestions, from `GET /v1/quinn/nudges`. See `apps/api/src/quinn/nudges.ts`. */
-export interface QuinnNudge {
-  id: string;
-  type: string;
-  title: string;
-  dollarsAtStake: number | null;
-  action:
-    | { kind: 'ask'; label: string; question: string }
-    | { kind: 'link'; label: string; to: '/pay'; search: { newFor: string } }
-    | { kind: 'link'; label: string; to: '/loads/$loadId'; params: { loadId: string } };
-}

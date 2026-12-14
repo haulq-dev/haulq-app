@@ -10,85 +10,8 @@
  * its closing marker arrives.
  */
 
+import { parseQuinnBlocks } from '@haulq/client';
 import { Fragment, type ReactNode } from 'react';
-
-type Block =
-  | { kind: 'p'; lines: string[] }
-  | { kind: 'ul' | 'ol'; items: string[]; start: number }
-  | { kind: 'h'; text: string }
-  | { kind: 'table'; head: string[]; rows: string[][] };
-
-const BULLET = /^\s*[-*•]\s+(.*)$/;
-const NUMBERED = /^\s*(\d+)[.)]\s+(.*)$/;
-const HEADING = /^\s*#{1,6}\s+(.*)$/;
-const TABLE_ROW = /^\s*\|.*\|\s*$/;
-const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-
-function cells(line: string): string[] {
-  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
-}
-
-export function parseBlocks(text: string): Block[] {
-  const blocks: Block[] = [];
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i]!;
-    if (line.trim() === '') {
-      i++;
-      continue;
-    }
-    const h = HEADING.exec(line);
-    if (h) {
-      blocks.push({ kind: 'h', text: h[1]! });
-      i++;
-      continue;
-    }
-    if (TABLE_ROW.test(line) && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]!)) {
-      const head = cells(line);
-      const rows: string[][] = [];
-      i += 2;
-      while (i < lines.length && TABLE_ROW.test(lines[i]!)) rows.push(cells(lines[i++]!));
-      blocks.push({ kind: 'table', head, rows });
-      continue;
-    }
-    const b = BULLET.exec(line);
-    const n = NUMBERED.exec(line);
-    if (b || n) {
-      const kind = b ? 'ul' : 'ol';
-      const re = b ? BULLET : NUMBERED;
-      const items: string[] = [];
-      const start = n ? Number(n[1]) : 1;
-      while (i < lines.length) {
-        const m = re.exec(lines[i]!);
-        if (m) {
-          items.push((b ? m[1] : m[2])!);
-          i++;
-        } else if (lines[i]!.trim() !== '' && /^\s{2,}/.test(lines[i]!) && items.length) {
-          // An indented continuation or sub-item: keep it with the item above.
-          items[items.length - 1] += `\n${lines[i]!.trim()}`;
-          i++;
-        } else break;
-      }
-      blocks.push({ kind, items, start });
-      continue;
-    }
-    const para: string[] = [];
-    while (
-      i < lines.length &&
-      lines[i]!.trim() !== '' &&
-      !BULLET.test(lines[i]!) &&
-      !NUMBERED.test(lines[i]!) &&
-      !HEADING.test(lines[i]!) &&
-      !TABLE_ROW.test(lines[i]!)
-    ) {
-      para.push(lines[i++]!);
-    }
-    if (para.length === 0) para.push(lines[i++]!); // a lone table-looking row: plain text
-    blocks.push({ kind: 'p', lines: para });
-  }
-  return blocks;
-}
 
 /** **bold** (or __bold__) inside one line. Everything else is text. */
 export function inline(text: string): ReactNode[] {
@@ -117,7 +40,7 @@ function lines(text: string): ReactNode {
 export function QuinnAnswer({ text }: { text: string }) {
   return (
     <div className="space-y-3">
-      {parseBlocks(text).map((b, i) => {
+      {parseQuinnBlocks(text).map((b, i) => {
         switch (b.kind) {
           case 'h':
             return <p key={i} className="font-semibold">{inline(b.text)}</p>;

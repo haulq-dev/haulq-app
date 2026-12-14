@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { formatCardValue, QuinnCard, type QuinnCardData } from './QuinnCard.tsx';
+import { formatQuinnValue as formatCardValue, type QuinnCardData } from '@haulq/client';
+import { QuinnCard } from './QuinnCard.tsx';
 
 const owed: QuinnCardData = {
   source: 'receivables_aging',

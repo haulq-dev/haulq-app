@@ -12,11 +12,11 @@
  * the box, unsent.
  */
 
+import { useQuinnNudges, type QuinnMood } from '@haulq/client';
 import { useEffect, useState } from 'react';
 import { onOpenQuinnPanel } from '../lib/quinn.ts';
 import { QuinnChat } from './QuinnChat.tsx';
-import { QuinnMascot, type QuinnMood } from './QuinnMascot.tsx';
-import { useQuinnNudges } from './QuinnNudges.tsx';
+import { QuinnMascot } from './QuinnMascot.tsx';
 
 export function QuinnLauncher() {
   const [open, setOpen] = useState(false);
