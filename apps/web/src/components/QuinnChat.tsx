@@ -7,20 +7,27 @@
  * page starts a new one each visit, the panel keeps its one while it is
  * closed and the person moves between screens, until they press New chat.
  * Buying credits is web only. The iPhone app must never show a price, a buy
- * button or a purchase link (Apple 3.1.1), so none of this moves into
- * `@haulq/client`.
+ * button or a purchase link (Apple 3.1.1), so `BuyCredits` stays here; the
+ * conversation itself is shared with the app (`useQuinnConversation`).
  */
 
-import { useQueryClient } from '@tanstack/react-query';
+import {
+  QUINN_STARTER_QUESTIONS,
+  useQuinnBalance,
+  useQuinnConversation,
+  useQuinnNudges,
+  type QuinnBalance,
+  type QuinnMood,
+} from '@haulq/client';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useOrgs, useSession } from './AuthGate.tsx';
 import { QuinnAnswer } from './QuinnAnswer.tsx';
-import { QuinnCard, type QuinnCardData } from './QuinnCard.tsx';
-import { QuinnMascot, type QuinnMood } from './QuinnMascot.tsx';
-import { QuinnSuggestionRows, useQuinnNudges } from './QuinnNudges.tsx';
+import { QuinnCard } from './QuinnCard.tsx';
+import { QuinnMascot } from './QuinnMascot.tsx';
+import { QuinnSuggestionRows } from './QuinnNudges.tsx';
 import { ErrorNote } from './ui.tsx';
 import { request } from '../lib/api.ts';
-import { askQuinnStream, QUINN_BALANCE_KEY, useQuinnBalance, type QuinnBalance, type QuinnEvent } from '../lib/quinn.ts';
+import { openQuinnStream } from '../lib/quinn.ts';
 
 /** From HaulQ_AI_Assistant_Scope.docx, "Data and disclaimer". */
 const DISCLAIMER_LINE = 'Quinn is AI and can make mistakes. It reads your HaulQ data to answer.';
@@ -30,85 +37,12 @@ const DISCLAIMER_FULL =
   'Your data is never used to train AI models.';
 const DISCLAIMER_SEEN_KEY = 'haulq.quinn.disclaimerSeen';
 
-/** Offered on an empty conversation. Each is answered by one reporting skill, so it shows a card. */
-export const STARTER_QUESTIONS = [
-  'Who owes me money right now?',
-  'Which brokers pay me the most per mile?',
-  'How did last month go?',
-] as const;
-
 /** Top-up packs from the scope: `pack` is the dollar price the checkout route takes. */
 const PACKS = [
   { pack: 10, credits: 500 },
   { pack: 25, credits: 1300 },
   { pack: 50, credits: 2750 },
 ] as const;
-
-interface Turn {
-  key: number;
-  question: string;
-  answer: string;
-  /** Skill calls still running, by tool use id. */
-  tools: Record<string, string>;
-  pending: boolean;
-  messageId: string | null;
-  credits: number;
-  creditsLeft: number;
-  feedback: 1 | -1 | null;
-  error: string | null;
-  followups: string[];
-  /** Dashboard panels from reporting skills, one per skill, latest wins. */
-  cards: QuinnCardData[];
-}
-
-function newTurn(key: number, question: string): Turn {
-  return {
-    key,
-    question,
-    answer: '',
-    tools: {},
-    pending: true,
-    messageId: null,
-    credits: 0,
-    creditsLeft: 0,
-    feedback: null,
-    error: null,
-    followups: [],
-    cards: [],
-  };
-}
-
-function applyEvent(turn: Turn, event: QuinnEvent): Turn {
-  switch (event.type) {
-    case 'text':
-      return { ...turn, answer: turn.answer + event.delta };
-    case 'tool_status': {
-      const tools = { ...turn.tools };
-      if (event.state === 'running') tools[event.toolUseId] = event.label;
-      else delete tools[event.toolUseId];
-      return { ...turn, tools };
-    }
-    case 'done':
-      return {
-        ...turn,
-        pending: false,
-        tools: {},
-        messageId: event.messageId,
-        credits: event.credits,
-        creditsLeft: event.creditsAvailable,
-      };
-    case 'card':
-      return event.card && typeof event.card === 'object'
-        ? { ...turn, cards: [...turn.cards.filter((c) => c.source !== event.card.source), event.card] }
-        : turn;
-    case 'followups':
-      return { ...turn, followups: Array.isArray(event.suggestions) ? event.suggestions.slice(0, 3) : [] };
-    case 'error':
-      return { ...turn, pending: false, tools: {}, error: event.explanation };
-    default:
-      return turn;
-  }
-}
 
 function refreshDate(balance: QuinnBalance | undefined): string | null {
   if (!balance?.refreshesAt) return null;
@@ -179,40 +113,16 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill, 
   const orgs = useOrgs();
   const org = orgs.data?.items.find((o) => o.id === session?.orgId);
   const balance = useQuinnBalance({ role: org?.role, active: org?.status === 'active' });
-  const queryClient = useQueryClient();
   // Today's suggestions, listed on the welcome. Quinn is off when the balance has no data.
   const nudges = useQuinnNudges(Boolean(balance.data));
 
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const chat = useQuinnConversation(openQuinnStream);
+  const { turns, busy, mood, outOfCredits, feedbackError, rate } = chat;
   const [draft, setDraft] = useState(initialDraft);
-  const [busy, setBusy] = useState(false);
-  const [outOfCredits, setOutOfCredits] = useState(false);
-  const [feedbackError, setFeedbackError] = useState<unknown>(null);
   const [showDisclaimer, setShowDisclaimer] = useState(() => !localStorage.getItem(DISCLAIMER_SEEN_KEY));
-  const conversationId = useRef<string | null>(null);
-  const [justDone, setJustDone] = useState(false);
-  const wasBusy = useRef(false);
-  const abort = useRef<AbortController | null>(null);
-  const nextKey = useRef(0);
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
-  // "Done" shows for a moment when an answer finishes, then Quinn is ready again.
-  const lastDone = turns.at(-1)?.messageId;
-  useEffect(() => {
-    if (busy) {
-      wasBusy.current = true;
-      setJustDone(false);
-      return;
-    }
-    if (!wasBusy.current) return;
-    wasBusy.current = false;
-    if (!lastDone) return;
-    setJustDone(true);
-    const timer = setTimeout(() => setJustDone(false), 2400);
-    return () => clearTimeout(timer);
-  }, [busy, lastDone]);
-  const mood: QuinnMood = busy ? 'thinking' : justDone ? 'done' : 'ready';
   useEffect(() => {
     onMood?.(mood);
   }, [mood, onMood]);
@@ -238,93 +148,30 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill, 
     el.style.overflowY = el.scrollHeight > 160 ? 'auto' : 'hidden';
   }, [draft]);
 
-  // Leaving mid-answer drops the stream, which charges nothing.
-  useEffect(() => () => abort.current?.abort(), []);
-
   const lastAnswer = turns.at(-1)?.answer;
   useEffect(() => {
     if (turns.length > 0) end.current?.scrollIntoView?.({ block: 'nearest' });
   }, [turns.length, lastAnswer]);
 
-  const update = (key: number, change: (turn: Turn) => Turn) =>
-    setTurns((all) => all.map((t) => (t.key === key ? change(t) : t)));
-
-  const ask = async (text: string) => {
-    const question = text.trim();
-    if (!question || busy) return;
-    const key = nextKey.current++;
-    setBusy(true);
+  const ask = (text: string) => {
+    if (!text.trim() || busy) return;
     setDraft('');
-    setTurns((all) => [...all, newTurn(key, question)]);
-    const controller = new AbortController();
-    abort.current = controller;
-    let finished = false;
-    try {
-      await askQuinnStream(
-        { question, conversationId: conversationId.current },
-        (event) => {
-          if (event.type === 'conversation') conversationId.current = event.conversationId;
-          if (event.type === 'done') {
-            finished = true;
-            setOutOfCredits(false);
-          }
-          if (event.type === 'error') {
-            finished = true;
-            if (event.code === 'insufficient_credits') setOutOfCredits(true);
-          }
-          update(key, (t) => applyEvent(t, event));
-        },
-        controller.signal,
-      );
-      if (!finished) {
-        update(key, (t) => ({ ...t, pending: false, tools: {}, error: 'The connection dropped before Quinn finished. Ask again.' }));
-      }
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      const explanation = err instanceof Error ? err.message : 'Something went wrong. Please try again.';
-      update(key, (t) => ({ ...t, pending: false, tools: {}, error: explanation }));
-    } finally {
-      setBusy(false);
-      void queryClient.invalidateQueries({ queryKey: QUINN_BALANCE_KEY });
-    }
-  };
-
-  const rate = async (turn: Turn, value: 1 | -1) => {
-    if (!turn.messageId) return;
-    const feedback = turn.feedback === value ? null : value;
-    setFeedbackError(null);
-    update(turn.key, (t) => ({ ...t, feedback }));
-    try {
-      await request(`/v1/quinn/messages/${turn.messageId}/feedback`, { body: { feedback } });
-    } catch (err) {
-      update(turn.key, (t) => ({ ...t, feedback: turn.feedback }));
-      setFeedbackError(err);
-    }
+    void chat.ask(text);
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void ask(draft);
+    ask(draft);
   };
 
-  /** Stops the answer being written. Like leaving mid-answer, it charges nothing. */
   const stop = () => {
-    const running = turns.at(-1);
-    abort.current?.abort();
-    setBusy(false);
-    if (running?.pending) {
-      update(running.key, (t) => ({ ...t, pending: false, tools: {}, error: t.answer ? null : 'Stopped.' }));
-    }
+    chat.stop();
     box.current?.focus();
   };
 
-  /** Panel only. Drops a running answer, which charges nothing, like leaving the page. */
+  /** Panel only. */
   const newChat = () => {
-    abort.current?.abort();
-    conversationId.current = null;
-    setTurns([]);
-    setBusy(false);
-    setOutOfCredits(false);
+    chat.newChat();
     setDraft('');
     box.current?.focus();
   };
@@ -386,13 +233,13 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill, 
           />
           <section aria-label="Try asking" className="quinn-rise space-y-2 pt-2">
             <p className="px-1 text-xs font-medium tracking-wide text-mute uppercase">Try asking</p>
-            {STARTER_QUESTIONS.map((q) => (
+            {QUINN_STARTER_QUESTIONS.map((q) => (
               <button
                 key={q}
                 type="button"
                 className="group flex w-full items-center justify-between gap-3 rounded-2xl border border-line/80 bg-white px-4 py-3 text-left text-sm text-ink shadow-[0_1px_2px_rgba(15,46,78,0.05)] transition hover:-translate-y-px hover:border-brand/40 hover:shadow-md active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:border-line/80 disabled:hover:shadow-none"
                 disabled={busy || empty}
-                onClick={() => void ask(q)}
+                onClick={() => ask(q)}
               >
                 <span>{q}</span>
                 <ArrowIcon className="h-4 w-4 shrink-0 text-mute transition group-hover:translate-x-0.5 group-hover:text-brand group-disabled:hidden" />
@@ -469,7 +316,7 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill, 
                           type="button"
                           className="rounded-full border border-line bg-white px-3.5 py-1.5 text-left text-sm text-ink transition hover:border-brand/50 hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-45"
                           disabled={busy}
-                          onClick={() => void ask(suggestion)}
+                          onClick={() => ask(suggestion)}
                         >
                           {suggestion}
                         </button>
@@ -512,7 +359,7 @@ export function QuinnChat({ variant, initialDraft = '', onClose, open, prefill, 
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              void ask(draft);
+              ask(draft);
             }
           }}
         />

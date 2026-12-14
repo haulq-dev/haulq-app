@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { parseBlocks, QuinnAnswer } from './QuinnAnswer.tsx';
+import { parseQuinnBlocks as parseBlocks } from '@haulq/client';
+import { QuinnAnswer } from './QuinnAnswer.tsx';
 
 describe('QuinnAnswer', () => {
   it('bolds **text** instead of showing the asterisks', () => {

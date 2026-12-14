@@ -412,8 +412,19 @@ export async function buildServer(
   // resulting `callback(...)` call throws inside plugin registration in a
   // way that stalls the app before it ever starts rather than surfacing as
   // a clean error. That is exactly what happened here the first time.
+  // One more exception, narrower: Quinn's answer stream. The phone app sends
+  // everything else through native networking (`CapacitorHttp`), which CORS
+  // doesn't touch, but that can't stream or be stopped, so this one request
+  // goes from the WebView itself, from the app's own two origins. It is
+  // authenticated by a bearer token, never a cookie.
+  const APP_ORIGINS = new Set(['capacitor://localhost', 'https://localhost']);
   await app.register(cors, () => (req: FastifyRequest, callback: (err: Error | null, options: { origin: boolean | string; credentials: boolean }) => void) => {
     const isPublicTrackRoute = /^\/v1\/(checkin|track)\//.test(req.url);
+    const from = req.headers.origin;
+    if (from && APP_ORIGINS.has(from) && req.url === '/v1/quinn/messages') {
+      callback(null, { origin: from, credentials: false });
+      return;
+    }
     callback(null, { origin: isPublicTrackRoute ? true : env.WEB_ORIGIN, credentials: true });
   });
 

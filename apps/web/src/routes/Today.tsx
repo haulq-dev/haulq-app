@@ -31,14 +31,15 @@ import {
   useInsights,
   useLoadProposals,
   usePendingApprovalCount,
+  useQuinnBalance,
+  useQuinnNudges,
 } from '@haulq/client';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useOrgs, useSession } from '../components/AuthGate.tsx';
 import { QuinnHomeButton } from '../components/QuinnHomeButton.tsx';
-import { QuinnNudges, useQuinnNudges } from '../components/QuinnNudges.tsx';
-import { useQuinnBalance } from '../lib/quinn.ts';
+import { QuinnNudges } from '../components/QuinnNudges.tsx';
 import { Empty, ErrorNote, useDocumentTitle } from '../components/ui.tsx';
 import { request, type OnboardingStatus } from '../lib/api.ts';
 import { pretty, type Load } from './Loads.tsx';

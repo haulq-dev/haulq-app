@@ -33,6 +33,9 @@ import {
 import { useEffect, useState } from 'react';
 import { useSession } from '../components/AuthGate.tsx';
 import { PushPrompt } from '../components/PushPrompt.tsx';
+import { useQuinn } from '../components/quinn/Quinn.tsx';
+import { QuinnHomeButton } from '../components/quinn/QuinnHomeButton.tsx';
+import { QuinnNoticed } from '../components/quinn/QuinnNudges.tsx';
 import { ProposalsBanner } from './proposals/ProposalsScreen.tsx';
 import { SetupCard } from './more/SetupScreen.tsx';
 import { Card, Chip, Empty, ErrorNote, LoadMore, Money, Pill } from '../components/ui.tsx';
@@ -42,6 +45,7 @@ const SEARCH_DEBOUNCE_MS = 400;
 
 export function LoadsScreen() {
   const session = useSession();
+  const quinn = useQuinn();
   const [status, setStatus] = useState<LoadStatus | ''>('');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -63,16 +67,20 @@ export function LoadsScreen() {
           <h1 className="text-2xl">Loads</h1>
           {session?.orgName && <p className="text-sm text-mute">{session.orgName}</p>}
         </div>
-        {canDispatch(session?.role) && (
-          <Link to="/loads/new" className="hq-btn hq-btn-brand active:scale-100" aria-label="Add a load">
-            + Add
-          </Link>
-        )}
+        <div className="flex items-center gap-3">
+          {quinn && <QuinnHomeButton count={quinn.nudges.length} onOpen={() => quinn.open()} />}
+          {canDispatch(session?.role) && (
+            <Link to="/loads/new" className="hq-btn hq-btn-brand active:scale-100" aria-label="Add a load">
+              + Add
+            </Link>
+          )}
+        </div>
       </div>
 
       <PushPrompt forDriver={false} />
       <SetupCard />
       <ProposalsBanner />
+      {quinn && <QuinnNoticed nudges={quinn.nudges} onAsk={quinn.open} />}
 
       <input
         type="search"

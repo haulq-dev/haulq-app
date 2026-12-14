@@ -7,13 +7,12 @@
  * someone demoing this and taking it for a real account switcher.
  */
 
-import { canDispatch, canReviewOutbound, useDocumentCounts, usePendingApprovalCount, isOfficeRole } from '@haulq/client';
+import { canDispatch, canReviewOutbound, useDocumentCounts, usePendingApprovalCount, isOfficeRole, useQuinnBalance } from '@haulq/client';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { readSession, request, writeSession } from '../lib/api.ts';
 import { usingClerk } from '../lib/auth.ts';
-import { useQuinnBalance } from '../lib/quinn.ts';
 import { AccountMenu, OrgPicker, useOrgs, useSession } from './AuthGate.tsx';
 import { Logo } from './Logo.tsx';
 import { PlansScreen } from './PlansScreen.tsx';

@@ -234,6 +234,25 @@ suite('api', () => {
       assert.equal(res.headers['access-control-allow-origin'], foreignOrigin);
     });
 
+    it("lets the app's WebView open Quinn's stream, and nothing else of Quinn's", async () => {
+      for (const origin of [foreignOrigin, 'https://localhost']) {
+        const res = await app.inject({
+          method: 'OPTIONS',
+          url: '/v1/quinn/messages',
+          headers: { origin, 'access-control-request-method': 'POST' },
+        });
+        assert.equal(res.headers['access-control-allow-origin'], origin);
+      }
+      const other = await app.inject({
+        method: 'OPTIONS',
+        url: '/v1/quinn/messages',
+        headers: { origin: 'https://example.com', 'access-control-request-method': 'POST' },
+      });
+      assert.notEqual(other.headers['access-control-allow-origin'], 'https://example.com');
+      const balance = await app.inject({ method: 'GET', url: '/v1/quinn/balance', headers: { origin: foreignOrigin } });
+      assert.notEqual(balance.headers['access-control-allow-origin'], foreignOrigin);
+    });
+
     it('still refuses a foreign origin on an authenticated route', async () => {
       const res = await app.inject({
         method: 'GET',

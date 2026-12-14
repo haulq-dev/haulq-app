@@ -12,9 +12,8 @@
  *   attention  an orange dot badge: Quinn has something to show
  */
 
+import type { QuinnMood } from '@haulq/client';
 import { useId } from 'react';
-
-export type QuinnMood = 'ready' | 'thinking' | 'done' | 'attention';
 
 const SIZES = {
   /** Inline with text, e.g. the nav. */

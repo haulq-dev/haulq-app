@@ -30,6 +30,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AuthGate, useSession } from './components/AuthGate.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { QuinnProvider } from './components/quinn/Quinn.tsx';
 import { showsTabBar, TabBar, TabBarSpacer } from './components/Shell.tsx';
 import { apiClient, readSession, writeSession } from './lib/api.ts';
 import { listenForPush, refreshPushRegistration } from './lib/push.ts';
@@ -104,7 +105,14 @@ function RootLayout() {
   const tabs = showsTabBar(role);
   return (
     <div className="pt-[env(safe-area-inset-top)]">
-      <Outlet />
+      {/* Office screens only, like the tab bar. A driver never gets Quinn. */}
+      {tabs ? (
+        <QuinnProvider>
+          <Outlet />
+        </QuinnProvider>
+      ) : (
+        <Outlet />
+      )}
       {tabs && (
         <>
           <TabBarSpacer />
