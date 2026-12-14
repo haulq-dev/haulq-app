@@ -18,6 +18,7 @@ import { AccountMenu, OrgPicker, useOrgs, useSession } from './AuthGate.tsx';
 import { Logo } from './Logo.tsx';
 import { PlansScreen } from './PlansScreen.tsx';
 import { QuinnLauncher } from './QuinnLauncher.tsx';
+import { QuinnMascot } from './QuinnMascot.tsx';
 import { ErrorNote } from './ui.tsx';
 
 /** The seeded Quinn demo org (`seed-quinn-sample.ts`). Its header says it is sample data. */
@@ -200,7 +201,7 @@ function MenuIcon({ open }: { open: boolean }) {
 }
 
 /** One item in either the inline row or the mobile drawer. */
-type NavItem = { to: string; label: string; badge?: number };
+type NavItem = { to: string; label: string; badge?: number; icon?: ReactNode };
 
 /**
  * Which nav a role gets. A driver sees their loads and their paperwork,
@@ -316,7 +317,8 @@ export function Shell({ children }: { children: ReactNode }) {
       item.to === '/documents' && showDocumentsBadge ? { ...item, badge: documentCounts.data?.unattached ?? 0 } : item,
     ),
     ...(showAutopilot ? [{ ...AUTOPILOT_NAV, badge: pending.data ?? 0 }] : []),
-    ...(showQuinn ? [{ to: '/quinn', label: 'Quinn' }] : []),
+    // Quinn's face beside its name: the one nav item with a picture, kept small.
+    ...(showQuinn ? [{ to: '/quinn', label: 'Quinn', icon: <QuinnMascot size="xxs" /> }] : []),
   ];
   const fleetNav = sections.fleet;
   const accountNav = sections.account;
@@ -389,7 +391,14 @@ export function Shell({ children }: { children: ReactNode }) {
               }`
         }
       >
-        {item.label}
+        {item.icon ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="inline-flex">{item.icon}</span>
+            {item.label}
+          </span>
+        ) : (
+          item.label
+        )}
         {item.badge ? (
           <span className="num ml-1.5 bg-brand px-1.5 text-xs text-white" aria-label={`${item.badge} waiting`}>
             {item.badge}

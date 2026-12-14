@@ -17,6 +17,8 @@ import { useId } from 'react';
 export type QuinnMood = 'ready' | 'thinking' | 'done' | 'attention';
 
 const SIZES = {
+  /** Inline with text, e.g. the nav. */
+  xxs: 'h-[18px] w-[18px]',
   xs: 'h-6 w-6',
   sm: 'h-8 w-8',
   md: 'h-10 w-10',
